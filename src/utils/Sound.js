@@ -148,10 +148,10 @@ export class Sound {
     this.jetskiEl.play().catch(() => {});
   }
 
-  setJetski(rpm) { // rpm 0..1 (|speed| / maxSpeed)
+  setJetski(rpm, deep = false) { // rpm 0..1 (|speed| / maxSpeed) ; deep = bateau à moteur (régime plus grave)
     if (!this.jetskiEl || !this.jetskiPlaying) return;
     this.jetskiEl.volume = this.cfg.jetskiVolume * Math.max(0.15, Math.min(1, rpm)); // ralenti jamais muet
-    this.jetskiEl.playbackRate = 0.8 + rpm * 0.55; // 0.8..1.35 : le régime monte avec la vitesse
+    this.jetskiEl.playbackRate = (deep ? 0.6 : 0.8) + rpm * (deep ? 0.45 : 0.55); // le régime monte avec la vitesse
   }
 
   jetskiOff() {

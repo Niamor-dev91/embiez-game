@@ -182,7 +182,7 @@ export const CONFIG = {
     interactDistance: { voilier: 5, moteur: 4.5, jetski: 3.5 }, // distance max pour monter avec E
     cameraDistance: { voilier: 15, moteur: 12, jetski: 8.5 },  // caméra 3e personne
     floatHeight: 0.35,       // hauteur de flottaison de base
-    floatOffset: { voilier: 0, moteur: 0, jetski: -0.55 }, // le jetski s'enfonce : la coque baigne dans l'eau
+    floatOffset: { voilier: 0, moteur: -0.2, jetski: -0.55 }, // jetski et moteur s'enfoncent : la coque ne survole plus l'eau
     jetskiPitch: 0.09,      // cabrage max (rad) quand le jetski accélère
     radius: { voilier: 4.2, moteur: 3.2, jetski: 1.6 }, // rayons de collision
     colors: {

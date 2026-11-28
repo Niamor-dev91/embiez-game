@@ -320,48 +320,118 @@ export class Boat {
     this.hull.add(coque, transom, pont, roof, pareBrise, atterr, pied, roue, matM, bome, voile, geno, haubanG, haubanD, pataras);
   }
 
-  // Bateau à moteur ~6 m : coque blanche + liseré bleu, cabine vitrée,
-  // pare-brise, 2 sièges et 2 moteurs hors-bord à l'arrière
+  // Bateau à moteur ~6 m : coque loftée classique (sections en U de l'arrière
+  // à la proue arrondie et relevée — nez plat, pas une pointe), blanche avec
+  // liseré bleu + antifouling (hullTexture), pont teck, cabine vitrée à toit
+  // bleu, pare-brise, 2 sièges et 2 moteurs hors-bord à l'arrière.
   buildMotorboat(mat, c) {
-    const coque = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.0, 6.0), mat(c.coqueMoteur));
-    coque.position.y = 0.5;
-    const etrave = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.7, 1.2), mat(c.coqueMoteur));
-    etrave.position.set(0, 0.75, 3.4);
-    etrave.rotation.x = -0.45;
-    const lisere = new THREE.Mesh(new THREE.BoxGeometry(2.24, 0.16, 6.0), mat(c.lisere));
-    lisere.position.y = 0.85;
-    const pont = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.1, 5.4), mat(c.pont));
-    pont.position.y = 1.02;
-    // cabine + vitres (avant et côtés)
+    const halfL = 3.0; // demi-longueur de coque (6 m)
+    const t = (z) => (z + halfL) / (2 * halfL); // 0 arrière, 1 proue
+    // demi-largeur : max 1,1 m, proue arrondie (nez plat ~0,22 m à l'avant)
+    const halfW = (z) => {
+      const u = t(z);
+      if (u >= 0.8) return Math.max(0.22, 1.1 * Math.cos(((u - 0.8) / 0.2) * Math.PI / 2));
+      return 1.02 + 0.08 * Math.sin(u * Math.PI);
+    };
+    const yDeck = (z) => 0.95 + 0.3 * Math.pow(t(z), 2.5); // pont qui remonte vers la proue
+    const depth = (z) => 0.75 * (1 - 0.45 * t(z)); // coque en U, moins creuse à l'avant
+
+    const teckTex = teckTexture(c.pont);
+    teckTex.repeat.set(1, 2);
+    const teckMat = new THREE.MeshLambertMaterial({ map: teckTex, side: THREE.DoubleSide });
+    const coqueMat = new THREE.MeshLambertMaterial({ map: hullTexture(c), side: THREE.DoubleSide }); // blanc + liseré + antifouling
+
+    // --- Coque : sections en U loftées de l'arrière à la proue arrondie ---
+    const N = 16, K = 13;
+    const hullSections = [];
+    for (let i = 0; i < N; i++) {
+      const z = -halfL + (2 * halfL * i) / (N - 1);
+      const w = halfW(z), d = depth(z), y0 = yDeck(z);
+      const row = [];
+      for (let j = 0; j < K; j++) {
+        const a = (j / (K - 1)) * Math.PI; // 0 = tribord, PI = bâbord
+        row.push(new THREE.Vector3(w * Math.cos(a), y0 - d * Math.sin(a), z));
+      }
+      hullSections.push(row);
+    }
+    const coque = new THREE.Mesh(loftGeometry(hullSections, (i, j) => [j / (K - 1), i / (N - 1)]), coqueMat);
+    this.hull.add(coque);
+
+    // Transom arrière (face plate reprenant la section arrière)
+    const zs = -halfL + 0.02, wT = halfW(zs), yT = yDeck(zs), dT = depth(zs);
+    const shape = new THREE.Shape();
+    for (let j = 0; j < K; j++) {
+      const a = (j / (K - 1)) * Math.PI;
+      const x = wT * Math.cos(a), y = yT - dT * Math.sin(a);
+      if (j === 0) shape.moveTo(x, y); else shape.lineTo(x, y);
+    }
+    const transom = new THREE.Mesh(new THREE.ShapeGeometry(shape), coqueMat);
+    transom.position.z = zs;
+    transom.rotation.y = Math.PI;
+    this.hull.add(transom);
+
+    // --- Nez avant : face plate fermant la proue arrondie (pas de trou à l'avant) ---
+    const zn = halfL - 0.02, wN = halfW(zn), yN = yDeck(zn), dN = depth(zn);
+    const shapeN = new THREE.Shape();
+    for (let j = 0; j < K; j++) {
+      const a = (j / (K - 1)) * Math.PI;
+      const x = wN * Math.cos(a), y = yN - dN * Math.sin(a);
+      if (j === 0) shapeN.moveTo(x, y); else shapeN.lineTo(x, y);
+    }
+    const etrave = new THREE.Mesh(new THREE.ShapeGeometry(shapeN), coqueMat);
+    etrave.position.z = zn; // face avant (+z) : la proue va jusqu'au bout
+    this.hull.add(etrave);
+
+    // --- Pont teck légèrement bombé ---
+    const M = 9;
+    const deckSections = [];
+    for (let i = 0; i < N; i++) {
+      const z = -halfL + (2 * halfL * i) / (N - 1);
+      const w = halfW(z) * 0.99, y0 = yDeck(z);
+      const row = [];
+      for (let j = 0; j < M; j++) {
+        const xr = (j / (M - 1)) * 2 - 1;
+        row.push(new THREE.Vector3(xr * w, y0 + 0.05 * (1 - xr * xr), z));
+      }
+      deckSections.push(row);
+    }
+    const pont = new THREE.Mesh(loftGeometry(deckSections, (i, j) => [j / (M - 1), (i / (N - 1)) * 2]), teckMat);
+    this.hull.add(pont);
+
+    // --- Cabine vitrée à toit bleu (positions calées sur la ligne de pont) ---
+    const yC = yDeck(0.6);
     const cabine = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.85, 2.4), mat(c.coqueMoteur));
-    cabine.position.set(0, 1.5, 0.6);
+    cabine.position.set(0, yC + 0.425, 0.6);
     const vitreAvant = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.5, 0.06), mat(c.verre));
-    vitreAvant.position.set(0, 1.55, 1.83);
+    vitreAvant.position.set(0, yC + 0.5, 1.83);
     const vitreG = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.5, 2.0), mat(c.verre));
-    vitreG.position.set(-0.86, 1.55, 0.6);
+    vitreG.position.set(-0.86, yC + 0.5, 0.6);
     const vitreD = vitreG.clone();
     vitreD.position.x = 0.86;
     const toit = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.1, 2.6), mat(c.lisere));
-    toit.position.set(0, 1.97, 0.6);
+    toit.position.set(0, yC + 0.9, 0.6);
     // pare-brise incliné devant la cabine
+    const yPB = yDeck(1.95);
     const pareBrise = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.55, 0.06), mat(c.verre));
-    pareBrise.position.set(0, 1.45, 1.95);
+    pareBrise.position.set(0, yPB + 0.28, 1.95);
     pareBrise.rotation.x = -0.35;
     // 2 sièges à l'arrière
+    const yS = yDeck(-1.6);
     const siegeG = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.5, 0.6), mat(c.selle));
-    siegeG.position.set(-0.5, 1.25, -1.6);
+    siegeG.position.set(-0.5, yS + 0.3, -1.6);
     const siegeD = siegeG.clone();
     siegeD.position.x = 0.5;
     // 2 moteurs hors-bord noirs à l'arrière
+    const yA = yDeck(-halfL);
     const m1 = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.9, 8), mat(c.noir));
-    m1.position.set(-0.6, 0.6, -3.1);
+    m1.position.set(-0.6, yA - 0.35, -3.1); // moteurs 50 cm plus bas : le bas touche presque l'eau
     const m2 = m1.clone();
     m2.position.x = 0.6;
     const emb1 = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.3, 0.5), mat(c.noir));
-    emb1.position.set(-0.6, 1.05, -3.1);
+    emb1.position.set(-0.6, yA + 0.1, -3.1);
     const emb2 = emb1.clone();
     emb2.position.x = 0.6;
-    this.hull.add(coque, etrave, lisere, pont, cabine, vitreAvant, vitreG, vitreD, toit, pareBrise, siegeG, siegeD, m1, m2, emb1, emb2);
+    this.hull.add(cabine, vitreAvant, vitreG, vitreD, toit, pareBrise, siegeG, siegeD, m1, m2, emb1, emb2);
   }
 
   // Jetski ~3,5 m : VRAIE coque loftée (sections en V de l'arrière au nez pointu),

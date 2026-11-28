@@ -1102,10 +1102,11 @@ export class Game {
         this.sound.engineOff();
       }
 
-      // Son continu : moteur de jet ski (enregistrement CC0) quand on le conduit
-      if (this.vehicle && this.vehicle.type === 'jetski' && this.player.alive) {
+      // Son continu : moteur de jet ski / bateau à moteur (même enregistrement CC0)
+      if (this.vehicle && (this.vehicle.type === 'jetski' || this.vehicle.type === 'moteur') && this.player.alive) {
         this.sound.jetskiOn();
-        this.sound.setJetski(Math.abs(this.vehicle.speed) / CONFIG.boat.maxSpeed.jetski);
+        const rpm = Math.abs(this.vehicle.speed) / CONFIG.boat.maxSpeed[this.vehicle.type];
+        this.sound.setJetski(rpm, this.vehicle.type === 'moteur'); // bateau à moteur = régime plus grave
       } else {
         this.sound.jetskiOff();
       }
