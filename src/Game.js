@@ -7,6 +7,7 @@ import { Roads } from './world/Roads.js';
 import { Ground } from './world/Ground.js';
 import { Buildings } from './world/Buildings.js';
 import { Vegetation } from './world/Vegetation.js';
+import { TennisCourts } from './world/TennisCourts.js';
 import { Player } from './player/Player.js';
 import { PlayerCamera } from './player/PlayerCamera.js';
 import { Revolver } from './player/Revolver.js';
@@ -228,20 +229,21 @@ export class Game {
     this.roads = new Roads(this.scene, this.terrain);
     this.buildings = new Buildings(this.scene, this.terrain);
     this.vegetation = new Vegetation(this.scene, this.terrain);
+    this.tennis = new TennisCourts(this.scene, this.terrain); // terrains du Racket Club
     // Sol solide : terrain + pontons du port (le perso marche DESSUS)
     this.ground = new Ground(this.terrain, this.roads);
 
     // Pickups : boîtes de munitions + bouteilles de pastis sur la map
     this.pickups = new Pickups(this.scene, this.ground);
     // Colliders solides : bâtiments + troncs des pins
-    const colliders = [...this.buildings.colliders, ...this.vegetation.colliders];
+    const colliders = [...this.buildings.colliders, ...this.vegetation.colliders, ...this.tennis.colliders]; // grillages des courts (avec porte)
     this.colliders = colliders; // réutilisé au restart (recréation des PNJ)
 
     // Boutique du port : grande maison avec une porte + PNJ vendeur
     this.setupShop();
     this.setupHouse(); // maison achetable (icône verte) + PNJ voisin près du spawn
     // 2-3 chevaux qui se baladent dans un champ au milieu de l'île (circuit en 8)
-    const field = findField(this.ground);
+    const field = findField(this.ground, this.tennis.plateaux); // champ hors des terrains de tennis
     this.horses = [];
     if (field) {
       for (let i = 0; i < CONFIG.animals.count; i++) {

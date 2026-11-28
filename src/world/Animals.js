@@ -32,7 +32,7 @@ function distToPolyline(x, z, pts) {
 
 // Cherche un champ : terre, plat, hors forêt/arbre/bâtiment/route, à
 // fieldMinDist..fieldMaxDist du spawn ("au milieu de l'île"). Renvoie {x, z, r}.
-export function findField(ground) {
+export function findField(ground, avoid = []) { // avoid = [{x, z, r}] zones à éviter (terrains de tennis)
   const sp = CONFIG.player.spawn;
   const f = CONFIG.animals;
   const bCenters = osmData.buildings.map(b => {
@@ -58,6 +58,7 @@ export function findField(ground) {
       if (osmData.trees.some(t => Math.hypot(t.x - x, t.z - z) < 15)) continue;
       if (bCenters.some(b => Math.hypot(b.x - x, b.z - z) < 20)) continue;
       if (osmData.roads.some(r => distToPolyline(x, z, r.points) < 12)) continue;
+      if (avoid.some(v => Math.hypot(v.x - x, v.z - z) < v.r + f.fieldRadius + 10)) continue; // pas sur les courts de tennis
       // score : plat + proche du milieu de l'anneau
       const score = (2.5 - (mx - mn)) * 10 - Math.abs(d - (f.fieldMinDist + f.fieldMaxDist) / 2) / 50;
       if (score > bestScore) { bestScore = score; best = { x, z, r: f.fieldRadius }; }

@@ -111,6 +111,7 @@ export class Roads {
       // uni partout) — un mesh par-dessus créait un port plus foncé (Lambert)
       // + une fine bande bleue au bord là où le plan mer ondule au-dessus.
       if (surf.kind === 'marina') continue;
+      if (surf.kind === 'pitch' && surf.sport === 'tennis') continue; // dalle acrylique posée par TennisCourts (évite les artefacts verts en bord de dalle)
       const pts = surf.points;
       const { cx, cz } = centroid(pts);
       const color = new THREE.Color(p.surfaceColors[surf.kind] ?? p.surfaceColors.default);

@@ -398,6 +398,20 @@ export const CONFIG = {
     pineColor: 0x2d5a2d,       // vert pin
   },
 
+  tennis: {                  // terrains du Racket Club Île-des-Embiez (OSM sport=tennis)
+    surface: 0xc26a45,       // dalle acrylique brique
+    line: 0xf5f5f0,          // lignes blanches
+    net: 0x222228,           // filet
+    pole: 0x2a8a3a,          // poteaux de filet (vert)
+    fence: 0x3a3a42,         // poteaux de clôture
+    fenceHeight: 2.5,        // hauteur de la clôture (m)
+    gateWidth: 2.2,          // largeur de la porte dans la clôture (m)
+    courtL: 23.77,           // longueur d'un court de double (m)
+    courtW: 10.97,           // largeur d'un court de double (m)
+    cellL: 24.5,             // cellule = court + marge, dans la longueur du plateau
+    cellW: 12.2,             // cellule = court + marge, dans la largeur du plateau
+  },
+
   // --- Terrain (île des Embiez, données RGE ALTI 5 m IGN) ---
   // Les données (src/world/data/embiez.json) sont générées par
   // scripts/build-embiez-data.mjs à partir des dalles ASC de resources/rgealti/
