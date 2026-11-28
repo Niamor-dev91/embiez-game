@@ -177,17 +177,20 @@ export const CONFIG = {
     brake: 10,
     friction: 2.5,
     turnSpeed: { voilier: 1.0, moteur: 1.7, jetski: 2.6 },    // rad/s (jetski très maniable)
-    interactDistance: { voilier: 5, moteur: 4.5, jetski: 3 }, // distance max pour monter avec E
-    cameraDistance: { voilier: 15, moteur: 12, jetski: 7 },  // caméra 3e personne
-    floatHeight: 0.35,       // hauteur de flottaison (le bateau ne coule pas)
-    radius: { voilier: 4.2, moteur: 3.2, jetski: 1.3 }, // rayons de collision
+    interactDistance: { voilier: 5, moteur: 4.5, jetski: 3.5 }, // distance max pour monter avec E
+    cameraDistance: { voilier: 15, moteur: 12, jetski: 8.5 },  // caméra 3e personne
+    floatHeight: 0.35,       // hauteur de flottaison de base
+    floatOffset: { voilier: 0, moteur: 0, jetski: -0.55 }, // le jetski s'enfonce : la coque baigne dans l'eau
+    jetskiPitch: 0.09,      // cabrage max (rad) quand le jetski accélère
+    radius: { voilier: 4.2, moteur: 3.2, jetski: 1.6 }, // rayons de collision
     colors: {
       coque: 0xf5f2ea,       // coque du voilier (blanc cassé)
       pont: 0xb08a5e,        // pont en bois
       coqueMoteur: 0xf2f4f6, // coque du bateau à moteur (blanc)
       lisere: 0x1f6fb8,      // liseré bleu
       verre: 0x9fc8e8,       // vitres (bleu gris)
-      jetski: 0xe83a2a,      // coque du jetski (rouge vif)
+      jetski: 0xe83a2a,      // liseré du jetski (rouge)
+      jetskiLisere: 0xd84a2a, // liseré rouge du jetski (coque blanche)
       selle: 0x26262c,       // selle / sièges (noir)
       noir: 0x1c1c22,
       voile: 0xfff8e0,

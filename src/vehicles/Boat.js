@@ -122,10 +122,14 @@ export class Boat {
     this.lisereColor = dock.lisere || CONFIG.boat.colors.lisere; // liseré overridable par amarrage (vert/rouge/jaune)
     this.speed = 0;
     this.group = new THREE.Group();
+    this.group.rotation.order = 'YXZ'; // yaw + pitch local (cabrage)
+    this.pitch = 0;
+    this.prevSpeed = 0;
+    this.floatY = CONFIG.boat.floatHeight + ((CONFIG.boat.floatOffset && CONFIG.boat.floatOffset[this.type]) || 0); // le jetski s'enfonce dans l'eau
     this.createMesh();
     // Flotte sur la mer (un peu au-dessus du niveau 0)
     this.dock = dock; // amarrage de départ (pour reset après un KO)
-    this.group.position.set(dock.x, CONFIG.boat.floatHeight, dock.z);
+    this.group.position.set(dock.x, this.floatY, dock.z);
     this.group.rotation.y = dock.yaw;
     scene.add(this.group);
   }
@@ -360,43 +364,111 @@ export class Boat {
     this.hull.add(coque, etrave, lisere, pont, cabine, vitreAvant, vitreG, vitreD, toit, pareBrise, siegeG, siegeD, m1, m2, emb1, emb2);
   }
 
-  // Jetski ~2,6 m : coque profilée rouge vif, nez relevu, selle noire,
-  // guidon avec poignées et petit pare-brise
+  // Jetski ~3,5 m : VRAIE coque loftée (sections en V de l'arrière au nez pointu),
+  // blanche avec liseré rouge + antifouling (hullTexture), pont blanc bombé,
+  // selle noire, guidon réaliste à branches ramenées vers le pilote + pare-brise.
+  // Style XIII (outline via createMesh).
   buildJetski(mat, c) {
-    const coque = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.45, 2.6), mat(c.jetski));
-    coque.position.y = 0.22;
-    const nez = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.35, 0.8), mat(c.jetski));
-    nez.position.set(0, 0.38, 1.5);
-    nez.rotation.x = -0.4;
-    // plage arrière (repose-pieds)
-    const plage = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.08, 0.7), mat(c.noir));
-    plage.position.set(0, 0.48, -1.0);
-    // selle (le joueur s'assoit dessus, voir Game.js)
-    const selle = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.16, 1.2), mat(c.selle));
-    selle.position.set(0, 0.55, -0.25);
-    // colonne + guidon + poignées
-    const colonne = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.45, 6), mat(c.noir));
-    colonne.position.set(0, 0.7, 0.75);
-    const guidon = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.8, 6), mat(c.noir));
-    guidon.rotation.z = Math.PI / 2;
-    guidon.position.set(0, 0.92, 0.75);
-    const pG = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.14, 6), mat(c.selle));
-    pG.rotation.z = Math.PI / 2;
-    pG.position.set(-0.44, 0.92, 0.75);
-    const pD = pG.clone();
-    pD.position.x = 0.44;
-    // petit pare-brise devant le guidon
-    const pb = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.25, 0.04), mat(c.verre));
-    pb.position.set(0, 0.78, 1.05);
-    pb.rotation.x = -0.3;
-    this.hull.add(coque, nez, plage, selle, colonne, guidon, pG, pD, pb);
+    const halfL = 1.75; // demi-longueur de coque (3,5 m)
+    const t = (z) => (z + halfL) / (2 * halfL); // 0 arrière, 1 proue
+    // demi-largeur : max 0,62 m un peu arrière du milieu, 0 à la proue pointue
+    const halfW = (z) => {
+      const u = t(z);
+      if (u >= 0.5) return 0.62 * Math.cos(((u - 0.5) / 0.5) * Math.PI / 2);
+      return 0.56 + 0.06 * Math.sin(u * Math.PI * 1.2);
+    };
+    const yDeck = (z) => 0.55 + 0.3 * Math.pow(t(z), 3); // pont qui remonte vers la proue
+    const depth = (z) => 0.55 * (1 - 0.7 * t(z)); // coque en V profonde (baigne dans l'eau)
+
+    const coqueMat = new THREE.MeshLambertMaterial({ map: hullTexture(c), side: THREE.DoubleSide }); // blanc + liseré rouge + antifouling
+    const blanc = mat(c.coque);
+    const noir = mat(c.noir);
+    const selleM = mat(c.selle);
+    const verre = mat(c.verre);
+
+    // --- Coque : sections en V loftées (nez pointu à l'avant) ---
+    const N = 14, K = 11;
+    const hullSections = [];
+    for (let i = 0; i < N; i++) {
+      const z = -halfL + (2 * halfL * i) / (N - 1);
+      const w = halfW(z), d = depth(z), y0 = yDeck(z);
+      const row = [];
+      for (let j = 0; j < K; j++) {
+        const a = (j / (K - 1)) * Math.PI; // 0 = tribord, PI = bâbord
+        const x = w * Math.cos(a);
+        const y = y0 - d * Math.pow(Math.sin(a), 0.7); // V prononcé (jet ski)
+        row.push(new THREE.Vector3(x, y, z));
+      }
+      hullSections.push(row);
+    }
+    const coque = new THREE.Mesh(loftGeometry(hullSections, (i, j) => [j / (K - 1), i / (N - 1)]), coqueMat);
+    this.hull.add(coque);
+
+    // Transom arrière (face plate)
+    const zs = -halfL + 0.02, wT = halfW(zs), yT = yDeck(zs), dT = depth(zs);
+    const shape = new THREE.Shape();
+    for (let j = 0; j < K; j++) {
+      const a = (j / (K - 1)) * Math.PI;
+      const x = wT * Math.cos(a), y = yT - dT * Math.pow(Math.sin(a), 0.7);
+      if (j === 0) shape.moveTo(x, y); else shape.lineTo(x, y);
+    }
+    const transom = new THREE.Mesh(new THREE.ShapeGeometry(shape), coqueMat);
+    transom.position.z = zs;
+    transom.rotation.y = Math.PI;
+    this.hull.add(transom);
+
+    // --- Pont blanc légèrement bombé ---
+    const M = 7;
+    const deckSections = [];
+    for (let i = 0; i < N; i++) {
+      const z = -halfL + (2 * halfL * i) / (N - 1);
+      const w = halfW(z) * 0.99, y0 = yDeck(z);
+      const row = [];
+      for (let j = 0; j < M; j++) {
+        const xr = (j / (M - 1)) * 2 - 1;
+        row.push(new THREE.Vector3(xr * w, y0 + 0.03 * (1 - xr * xr), z));
+      }
+      deckSections.push(row);
+    }
+    const pont = new THREE.Mesh(loftGeometry(deckSections, (i, j) => [j / (M - 1), i / (N - 1)]), blanc);
+    this.hull.add(pont);
+
+    // --- Selle longue noire au milieu ---
+    const selle = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.16, 1.25), selleM);
+    selle.position.set(0, yDeck(-0.3) + 0.1, -0.3);
+    selle.rotation.x = -0.04;
+    this.hull.add(selle);
+
+    // --- Guidon réaliste : colonne inclinée, barre, branches ramenées vers le pilote ---
+    const zG = 0.72;
+    const yG = yDeck(zG) + 0.72; // guidon haut, à hauteur d'épaules une fois assis
+    const pied = stayBetween(new THREE.Vector3(0, yDeck(zG) + 0.02, zG), new THREE.Vector3(0, yG - 0.06, zG - 0.1), 0.055, noir);
+    const barre = stayBetween(new THREE.Vector3(-0.44, yG, zG - 0.1), new THREE.Vector3(0.44, yG, zG - 0.1), 0.045, noir);
+    const brL = stayBetween(new THREE.Vector3(-0.44, yG, zG - 0.1), new THREE.Vector3(-0.5, yG + 0.1, zG - 0.34), 0.04, noir);
+    const brR = stayBetween(new THREE.Vector3(0.44, yG, zG - 0.1), new THREE.Vector3(0.5, yG + 0.1, zG - 0.34), 0.04, noir);
+    const gripL = stayBetween(new THREE.Vector3(-0.5, yG + 0.1, zG - 0.34), new THREE.Vector3(-0.5, yG + 0.12, zG - 0.5), 0.065, selleM);
+    const gripR = stayBetween(new THREE.Vector3(0.5, yG + 0.1, zG - 0.34), new THREE.Vector3(0.5, yG + 0.12, zG - 0.5), 0.065, selleM);
+    const pb = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.3, 0.05), verre);
+    pb.position.set(0, yG + 0.08, zG + 0.24);
+    pb.rotation.x = -0.4;
+    // anneau de traction à la proue + grilles à l'arrière
+    const anneau = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.028, 6, 12), noir);
+    anneau.position.set(0, yDeck(1.6) + 0.05, 1.68);
+    const g1 = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 0.16), noir);
+    g1.position.set(-0.24, yDeck(-1.6) + 0.02, -1.62);
+    const g2 = g1.clone();
+    g2.position.x = 0.24;
+    this.hull.add(pied, barre, brL, brR, gripL, gripR, pb, anneau, g1, g2);
   }
 
   // Remis à son amarrage de départ (restart après un KO)
   reset() {
     this.speed = 0;
-    this.group.position.set(this.dock.x, CONFIG.boat.floatHeight, this.dock.z);
+    this.pitch = 0;
+    this.prevSpeed = 0;
+    this.group.position.set(this.dock.x, this.floatY, this.dock.z);
     this.group.rotation.y = this.dock.yaw;
+    this.group.rotation.x = 0;
   }
 
   update(delta, alive = true) {
@@ -413,6 +485,15 @@ export class Boat {
     else if (throttle < 0) this.speed -= v.brake * delta;
     else this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), v.friction * delta);
     this.speed = Math.max(-maxR, Math.min(maxF, this.speed));
+
+    // Cabrage à l'accélération (jetski) : l'avant se lève, l'arrière plonge
+    const accel = (this.speed - this.prevSpeed) / Math.max(delta, 1e-4);
+    this.prevSpeed = this.speed;
+    const pitchTarget = this.type === 'jetski'
+      ? -Math.min(1, Math.max(0, accel) / v.acceleration) * (v.jetskiPitch || 0.09)
+      : 0;
+    this.pitch += (pitchTarget - this.pitch) * Math.min(1, 6 * delta);
+    this.group.rotation.x = this.pitch;
 
     // --- Direction ---
     let steer = 0;
@@ -431,7 +512,7 @@ export class Boat {
     } else {
       this.speed = 0; // la côte bloque le bateau
     }
-    this.pos.y = CONFIG.boat.floatHeight; // flotte au-dessus de la mer
+    this.pos.y = this.floatY; // flotte (le jetski s'enfonce un peu : la coque baigne)
 
     // --- Limites du monde ---
     const half = this.ground.size / 2 - 5;

@@ -22,6 +22,7 @@ import { Helicopter, findHilltop } from './vehicles/Helicopter.js';
 import { DebugCamera } from './utils/DebugCamera.js';
 import { Input, pollGamepad } from './utils/Input.js';
 import { resolveCircleVsCircle } from './utils/Collisions.js';
+import { setJetskiPose } from './utils/Humanoid.js';
 
 import { addOutline } from './utils/Outline.js';
 import { Pickups } from './world/Pickups.js';
@@ -285,7 +286,7 @@ export class Game {
 
     // Bateaux amarrés aux pontons du port (voilier, moteur, jetski)
     const spots = dockSpots(CONFIG.boat.dockCount, this.ground, s);
-    const docks = CONFIG.boat.types.map((t, i) => ({ ...spots[i], type: t }));
+    const docks = CONFIG.boat.types.map((t, i) => ({ ...spots[i], type: t, lisere: t === 'jetski' ? CONFIG.boat.colors.jetskiLisere : undefined }));
     for (const e of CONFIG.boat.dockExtra) { // 3 voiliers blancs à liseré vert/rouge/jaune sur les quais suivants
       docks.push({ ...spots[docks.length], type: e.type, lisere: e.lisere });
     }
@@ -412,6 +413,8 @@ export class Game {
     this.player.group.position.set(px, this.ground.heightAt(px, pz), pz);
     this.player.group.visible = false; // retour en FPS : le perso est caché
     this.player.group.scale.y = 1;
+    this.player.group.rotation.x = 0;
+    setJetskiPose(this.player.humanoid, false); // membres remis en position marche
   }
 
   // --- Restart complet après un KO (touche R) : le monde est remis à zéro ---
@@ -898,11 +901,15 @@ export class Game {
         const vyaw = this.vehicle.group.rotation.y;
         this.player.group.position.x += Math.sin(vyaw) * -0.25; // assis derrière le guidon
         this.player.group.position.z += Math.cos(vyaw) * -0.25;
-        this.player.group.position.y += 0.62;                  // hauteur de la selle
-        this.player.group.rotation.y = vyaw;
+        this.player.group.position.y += 0.74;                  // hauteur de la selle
+        this.player.group.rotation.order = 'YXZ';
+        this.player.group.rotation.set(this.vehicle.group.rotation.x, vyaw, 0); // suit le cabrage
         this.player.group.scale.y = 0.72;                      // posture assise
+        setJetskiPose(this.player.humanoid, true);             // bras tendus sur le guidon
       } else {
         this.player.group.scale.y = 1;
+        this.player.group.rotation.x = 0;
+        setJetskiPose(this.player.humanoid, false);
       }
     }
     for (const npc of this.npcs) npc.update(delta, this.player);

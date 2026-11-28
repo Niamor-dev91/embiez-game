@@ -94,6 +94,22 @@ export function setWalkAnimation(h, phase, swing) {
   for (const [part, shell] of h.links) shell.rotation.copy(part.rotation);
 }
 
+// Pose "jetski" : assis sur la selle, jambes pliées, bras tendus vers le guidon
+export function setJetskiPose(h, on) {
+  if (on) {
+    h.legL.rotation.set(-1.35, 0, 0.06);
+    h.legR.rotation.set(-1.35, 0, -0.06);
+    h.armL.rotation.set(-1.25, 0, 0.18);
+    h.armR.rotation.set(-1.25, 0, -0.18);
+  } else {
+    h.legL.rotation.set(0, 0, 0);
+    h.legR.rotation.set(0, 0, 0);
+    h.armL.rotation.set(0, 0, 0);
+    h.armR.rotation.set(0, 0, 0);
+  }
+  for (const [part, shell] of h.links) shell.rotation.copy(part.rotation);
+}
+
 // Pistolet low-poly à la main droite
 export function addGun(h, color = 0x222222) {
   const gun = new THREE.Mesh(
