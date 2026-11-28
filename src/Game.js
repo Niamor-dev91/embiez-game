@@ -10,7 +10,7 @@ import { Vegetation } from './world/Vegetation.js';
 import { TennisCourts } from './world/TennisCourts.js';
 import { Player } from './player/Player.js';
 import { PlayerCamera } from './player/PlayerCamera.js';
-import { Revolver } from './player/Revolver.js';
+import { Revolver, buildRacketViewModel } from './player/Revolver.js';
 import { Npc, pickRoads, pickPoliceRoads, pickClientRoad, nearestRoadPoint, findSmallIsland } from './npc/Npc.js';
 import { Car } from './vehicles/Car.js';
 import { TrafficCar, pickTrafficRoads } from './vehicles/TrafficCar.js';
@@ -23,7 +23,7 @@ import { Helicopter, findHilltop } from './vehicles/Helicopter.js';
 import { DebugCamera } from './utils/DebugCamera.js';
 import { Input, pollGamepad } from './utils/Input.js';
 import { resolveCircleVsCircle } from './utils/Collisions.js';
-import { setJetskiPose } from './utils/Humanoid.js';
+import { setJetskiPose, addRacket } from './utils/Humanoid.js';
 
 import { addOutline } from './utils/Outline.js';
 import { Pickups } from './world/Pickups.js';
@@ -230,6 +230,8 @@ export class Game {
     this.buildings = new Buildings(this.scene, this.terrain);
     this.vegetation = new Vegetation(this.scene, this.terrain);
     this.tennis = new TennisCourts(this.scene, this.terrain); // terrains du Racket Club
+    this.balls = []; this.rally = 0; this.tennisNpc = null; // mini-jeu tennis
+    this.ballMat = new THREE.MeshLambertMaterial({ color: CONFIG.tennis.ballColor });
     // Sol solide : terrain + pontons du port (le perso marche DESSUS)
     this.ground = new Ground(this.terrain, this.roads);
 
@@ -255,6 +257,9 @@ export class Game {
     this.player.group.visible = false; // FPS : le perso est caché, l'arme = view model revolver
     this.playerCamera = new PlayerCamera(this.canvas, this.camera, this.player, this.ground);
     this.revolver = new Revolver(this.scene, this.camera); // view model attaché à la caméra
+    this.racket = buildRacketViewModel(); // raquette view model (sur les courts de tennis)
+    this.camera.add(this.racket);
+    this.racket.visible = false;
     this.debugCamera = new DebugCamera(this.canvas, this.camera);
 
     // PNJ : répartis sur des chemins différents de l'île, départ aléatoire
@@ -272,6 +277,7 @@ export class Game {
       );
     }
     for (const n of this.npcs) n.sound = this.sound; // coups de feu des policiers
+    this.setupTennisNpc(); // PNJ joueur de tennis sur le plus grand court
 
     // Voiturette électrique garée sur la route la plus proche du spawn,
     // décalée de 6 m le long de la route pour ne pas être sur le joueur
@@ -439,6 +445,7 @@ export class Game {
       this.npcs.push(new Npc(this.scene, this.ground, this.colliders, policeRoads[i], 100 + i, true));
     }
     for (const n of this.npcs) n.sound = this.sound;
+    this.setupTennisNpc(); // PNJ tennis remis en place
     // Pickups, voiturette, bateaux et PNJ client remis en place
     this.pickups.reset();
     this.car.reset();
@@ -894,6 +901,8 @@ export class Game {
     this.updateClouds(delta); // cycle de vie des nuages
     for (const h of this.horses) h.update(delta); // chevaux dans le champ
     this.sea.update(delta);
+    const onTennis = !this.vehicle && this.tennis.contains(this.player.group.position.x, this.player.group.position.z);
+    this.updateTennisBalls(delta); // mini-jeu tennis : balles en vol
     if (this.vehicle) {
       this.player.group.position.set(this.vehicle.pos.x, this.vehicle.pos.y, this.vehicle.pos.z);
       // Sur le jetski on voit le joueur assis sur la selle ; ailleurs il reste caché (FPS)
@@ -954,7 +963,10 @@ export class Game {
       // alerte les policiers
       this.fireCooldown -= delta;
       if (this.player.alive && !this.vehicle && (Input.mouseDown || Input.isDown('KeyF')) && this.fireCooldown <= 0) {
-        if (this.revolver.tryShoot()) { // consomme une balle (6 max), rechargement auto si vide
+        if (onTennis) { // sur un court : la raquette envoie une balle de tennis
+          this.fireCooldown = 0.5;
+          this.launchTennisBall();
+        } else if (this.revolver.tryShoot()) { // consomme une balle (6 max), rechargement auto si vide
           this.sound.shoot(); // coup de feu du joueur
           this.fireCooldown = CONFIG.weapon.revolver.cooldown;
           const target = this.player.shoot(this.npcs, this.camera, this.heli);
@@ -967,7 +979,8 @@ export class Game {
           }
         }
       }
-      this.revolver.group.visible = !this.vehicle;
+      this.revolver.group.visible = !this.vehicle && !onTennis;
+      this.racket.visible = !this.vehicle && onTennis; // raquette à la place du revolver sur les courts
       this.revolver.update(delta);
 
       // Ramassage des pickups (munitions / pastis) au contact
@@ -1214,6 +1227,7 @@ export class Game {
         }
       }
     }
+    if (!this.vehicle && this.tennis && this.tennis.contains(this.player.group.position.x, this.player.group.position.z)) txt += '   |   🎾 échanges ' + this.rally + '/' + CONFIG.tennis.rallyTarget;
     if (this.noticeTimer > 0 && this.player.alive) txt += '   |   ' + this.notice;
     // indicateur jour/nuit + heure
     const heure = Math.floor(this.timeOfDay * 24);
@@ -1224,6 +1238,129 @@ export class Game {
     if (txt !== this.lastHud) {
       this.hud.textContent = txt;
       this.lastHud = txt;
+    }
+  }
+
+  // --- Mini-jeu tennis (Racket Club Île-des-Embiez) ---
+
+  // PNJ joueur de tennis : immobile sur la ligne de fond du plus grand court
+  setupTennisNpc() {
+    if (this.tennisNpc) {
+      this.scene.remove(this.tennisNpc.group);
+      this.npcs = this.npcs.filter((n) => n !== this.tennisNpc);
+    }
+    this.balls = [];
+    this.rally = 0;
+    const pl = this.tennis.rects.reduce((a, b) => (b.L * b.W > a.L * a.W ? b : a));
+    const cosY = Math.cos(pl.yaw), sinY = Math.sin(pl.yaw);
+    // cellule de court la plus au nord du plateau (son filet est au centre de la cellule)
+    const nx = Math.max(1, Math.floor((pl.L + 1) / CONFIG.tennis.cellL));
+    const lzNet = -((nx - 1) * CONFIG.tennis.cellL) / 2; // filet de la cellule nord
+    // PNJ dans le PETIT CARRE DE SERVICE, à 3 m au nord du filet
+    const lx = CONFIG.tennis.courtW / 4;
+    const lz = lzNet - 3;
+    const px = pl.cx + lx * cosY + lz * sinY;
+    const pz = pl.cz - lx * sinY + lz * cosY;
+    const npc = new Npc(this.scene, this.ground, this.colliders, { points: [[px, pz], [px, pz]] }, 777, false, null);
+    npc.state = 'wait'; // immobile
+    npc.group.position.set(px, this.ground.heightAt(px, pz), pz);
+    npc.group.rotation.y = pl.yaw; // fait face au filet (et au joueur)
+    // filet de la cellule du PNJ : un échange n'est validé que si la balle passe AU-DESSUS
+    this.tennisNet = { cx: pl.cx, cz: pl.cz, yaw: pl.yaw, y: pl.y, lzNet, halfW: (CONFIG.tennis.courtW + 2 * 0.914) / 2 + 0.1 };
+    addRacket(npc.humanoid, CONFIG.tennis.racketColor); // raquette à la main droite
+    npc.sound = this.sound;
+    this.npcs.push(npc);
+    this.tennisNpc = npc;
+    console.log('[Tennis] PNJ joueur posé à (' + px.toFixed(0) + ',' + pz.toFixed(0) + ')');
+  }
+
+  spawnBall(from, dir, speed, up, owner) {
+    while (this.balls.length) { this.scene.remove(this.balls[0].mesh); this.balls.shift(); } // UNE seule balle en jeu
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(CONFIG.tennis.ballRadius, 10, 8), this.ballMat);
+    mesh.position.copy(from);
+    this.scene.add(mesh);
+    this.balls.push({ mesh, vel: dir.clone().multiplyScalar(speed).add(new THREE.Vector3(0, up, 0)), owner, age: 0 });
+  }
+
+  launchTennisBall() { // tir du joueur sur un court : la raquette envoie une balle
+    const t = CONFIG.tennis;
+    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
+    const from = this.camera.position.clone().addScaledVector(dir, 1.0);
+    from.y -= 0.15;
+    this.spawnBall(from, dir, t.ballSpeed, 3.6, 'player'); // lob : passe au-dessus du filet et retombe sur le PNJ
+    this.sound.shoot(0.25, 0); // "paf" de la balle
+  }
+
+  checkRallyReward() {
+    const t = CONFIG.tennis;
+    if (this.rally >= t.rallyTarget) {
+      this.rally = 0;
+      this.player.money += t.rallyReward;
+      this.notice = '🎾 ' + t.rallyTarget + ' échanges de suite ! +' + t.rallyReward + ' €';
+      this.noticeTimer = 4;
+    }
+  }
+
+  updateTennisBalls(delta) { // balles en vol : gravité, sol, renvois PNJ <-> joueur
+    const t = CONFIG.tennis;
+    for (let i = this.balls.length - 1; i >= 0; i--) {
+      const b = this.balls[i];
+      b.age += delta;
+      b.vel.y -= t.ballGravity * delta;
+      b.mesh.position.addScaledVector(b.vel, delta);
+      const p = b.mesh.position;
+      let dead = false;
+      // franchissement du filet du court : la balle doit passer AU-DESSUS (sinon "dans le filet")
+      const net = this.tennisNet;
+      if (net && b.owner === 'player') { // seul le coup du joueur doit passer au-dessus du filet
+        const cosN = Math.cos(net.yaw), sinN = Math.sin(net.yaw);
+        const xPrev = p.x - b.vel.x * delta, zPrev = p.z - b.vel.z * delta, yPrev = p.y - b.vel.y * delta;
+        const lzPrev = (xPrev - net.cx) * sinN + (zPrev - net.cz) * cosN - net.lzNet;
+        const lzNow = (p.x - net.cx) * sinN + (p.z - net.cz) * cosN - net.lzNet;
+        if (lzPrev !== lzNow && lzPrev * lzNow <= 0) { // le plan du filet est franchi
+          const f = lzPrev / (lzPrev - lzNow);
+          const xC = xPrev + (p.x - xPrev) * f, zC = zPrev + (p.z - zPrev) * f, yC = yPrev + (p.y - yPrev) * f;
+          const lxC = (xC - net.cx) * cosN - (zC - net.cz) * sinN;
+          if (Math.abs(lxC) <= net.halfW && yC < net.y + 1.0) { // sous le filet = dans le filet
+            dead = true; this.rally = 0;
+            this.notice = '🎾 dans le filet !';
+            this.noticeTimer = 2;
+          }
+        }
+      }
+      if (p.y <= this.ground.heightAt(p.x, p.z) + 0.05) { dead = true; this.rally = 0; } // balle au sol = raté
+      if (!dead && b.owner === 'player' && this.tennisNpc && this.tennisNpc.hp > 0) {
+        const np = this.tennisNpc.group.position;
+        if (Math.hypot(p.x - np.x, p.z - np.z) < 1.2 && p.y > np.y - 0.5 && p.y < np.y + 2.1) {
+          this.rally++; // touché : le PNJ renvoie LA MEME balle vers le joueur
+          this.checkRallyReward();
+          const from = np.clone(); from.y += 1.4;
+          const target = this.player.group.position.clone(); target.y += 1.2;
+          b.vel.copy(target.sub(from).normalize()).multiplyScalar(t.npcBallSpeed);
+          b.vel.y += 3.0;
+          b.owner = 'pnj';
+          b.age = 0;
+          b.mesh.position.copy(np); b.mesh.position.y += 1.2; // repart de la raquette du PNJ
+        }
+      }
+      if (!dead && b.owner === 'pnj' && this.player.alive) {
+        const pp = this.player.group.position;
+        if (Math.hypot(p.x - pp.x, p.z - pp.z) < 0.9 && p.y > pp.y - 0.5 && p.y < pp.y + 2) {
+          this.rally++; // le joueur renvoie automatiquement LA MEME balle vers le PNJ
+          this.checkRallyReward();
+          const target = this.tennisNpc.group.position.clone(); target.y += 1.3;
+          b.vel.copy(target.sub(this.camera.position).normalize()).multiplyScalar(t.ballSpeed);
+          b.vel.y += 2.6; // lob : repasse au-dessus du filet et retombe sur le PNJ
+          b.owner = 'player';
+          b.age = 0;
+          b.mesh.position.copy(this.camera.position);
+        }
+      }
+      if (!dead && b.age > 8) dead = true;
+      if (dead) {
+        this.scene.remove(b.mesh);
+        this.balls.splice(i, 1);
+      }
     }
   }
 

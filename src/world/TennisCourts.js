@@ -37,6 +37,7 @@ export class TennisCourts {
     this.terrain = terrain;
     this.group = new THREE.Group();
     scene.add(this.group);
+    this.rects = []; // {cx, cz, yaw, W, L} des plateaux (pour contains)
     this.colliders = []; // OBB des grillages (porte exclue) -> resolveCollisions (joueur + PNJ)
     this.plateaux = []; // {x, z, r} : zones de tennis à éviter (champ des chevaux)
     const plateaux = (osmData.surfaces || []).filter((s) => s.kind === 'pitch' && s.sport === 'tennis');
@@ -73,6 +74,7 @@ export class TennisCourts {
     let y = 0;
     for (const [x, z] of pts) y += this.terrain.heightAt(x, z);
     y = y / pts.length + 0.12;
+    this.rects.push({ cx, cz, yaw, W, L, y }); // y = dessus de la dalle (hauteur du filet)
 
     const g = new THREE.Group();
     g.position.set(cx, y, cz);
@@ -214,6 +216,17 @@ export class TennisCourts {
     }
     this.plateaux.push({ x: cx, z: cz, r: Math.max(L, W) / 2 + 6 }); // zone à éviter (chevaux)
     return n;
-    return n;
+  }
+
+  // true si (x, z) est dans un des plateaux (clôture comprise, marge 1,5 m)
+  contains(x, z) {
+    for (const r of this.rects) {
+      const cosY = Math.cos(r.yaw), sinY = Math.sin(r.yaw);
+      const dx = x - r.cx, dz = z - r.cz;
+      const lx = dx * cosY - dz * sinY;
+      const lz = dx * sinY + dz * cosY;
+      if (Math.abs(lx) <= r.W / 2 + 1.5 && Math.abs(lz) <= r.L / 2 + 1.5) return true;
+    }
+    return false;
   }
 }

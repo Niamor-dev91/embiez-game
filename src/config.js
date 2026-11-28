@@ -406,6 +406,14 @@ export const CONFIG = {
     fence: 0x3a3a42,         // poteaux de clôture
     fenceHeight: 2.5,        // hauteur de la clôture (m)
     gateWidth: 2.2,          // largeur de la porte dans la clôture (m)
+    ballColor: 0xd8f235,      // balle de tennis (jaune-vert)
+    ballRadius: 0.067,
+    ballSpeed: 18,           // vitesse de la balle lancée par le joueur (m/s)
+    npcBallSpeed: 15,        // vitesse de la balle renvoyée par le PNJ
+    ballGravity: 9.8,        // gravité des balles (m/s²)
+    rallyTarget: 10,         // échanges de suite pour gagner la récompense
+    rallyReward: 100,        // récompense (€)
+    racketColor: 0xd84a2a,   // cadre de la raquette
     courtL: 23.77,           // longueur d'un court de double (m)
     courtW: 10.97,           // largeur d'un court de double (m)
     cellL: 24.5,             // cellule = court + marge, dans la longueur du plateau
