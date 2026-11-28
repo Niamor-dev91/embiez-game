@@ -142,7 +142,7 @@ export function addRacket(h, frameColor = 0xd84a2a) {
     g.add(s);
   }
   g.position.set(0.32, 0.85, 0.2);
-  g.rotation.x = -0.5; // raquette levée
+  g.rotation.x = 0.9; // raquette inclinée vers l avant : la tête descend vers l avant, hors du bras
   h.group.add(g);
   return g;
 }

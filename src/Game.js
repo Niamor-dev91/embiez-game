@@ -903,6 +903,7 @@ export class Game {
     this.sea.update(delta);
     const onTennis = !this.vehicle && this.tennis.contains(this.player.group.position.x, this.player.group.position.z);
     this.updateTennisBalls(delta); // mini-jeu tennis : balles en vol
+    this.updateTennisNpc(delta); // PNJ tennis : oscille latéralement (±1 m, lent)
     if (this.vehicle) {
       this.player.group.position.set(this.vehicle.pos.x, this.vehicle.pos.y, this.vehicle.pos.z);
       // Sur le jetski on voit le joueur assis sur la selle ; ailleurs il reste caché (FPS)
@@ -1265,6 +1266,8 @@ export class Game {
     npc.state = 'wait'; // immobile
     npc.group.position.set(px, this.ground.heightAt(px, pz), pz);
     npc.group.rotation.y = pl.yaw; // fait face au filet (et au joueur)
+    this.tennisNpcBase = { x: px, z: pz }; // position de base (oscillation latérale)
+    this.tennisNpcT = 0;
     // filet de la cellule du PNJ : un échange n'est validé que si la balle passe AU-DESSUS
     this.tennisNet = { cx: pl.cx, cz: pl.cz, yaw: pl.yaw, y: pl.y, lzNet, halfW: (CONFIG.tennis.courtW + 2 * 0.914) / 2 + 0.1 };
     addRacket(npc.humanoid, CONFIG.tennis.racketColor); // raquette à la main droite
@@ -1289,6 +1292,19 @@ export class Game {
     from.y -= 0.15;
     this.spawnBall(from, dir, t.ballSpeed, 3.6, 'player'); // lob : passe au-dessus du filet et retombe sur le PNJ
     this.sound.shoot(0.25, 0); // "paf" de la balle
+  }
+
+  // Le PNJ tennis oscille lentement d'un mètre à droite/gauche (perpendiculaire au filet)
+  updateTennisNpc(delta) {
+    const npc = this.tennisNpc;
+    if (!npc || !this.tennisNpcBase || npc.state === 'dead') return;
+    this.tennisNpcT += delta;
+    const net = this.tennisNet;
+    const lat = Math.sin(this.tennisNpcT * (Math.PI * 2 / 6)) * 1.0; // ±1 m, période 6 s
+    const cosY = Math.cos(net.yaw), sinY = Math.sin(net.yaw);
+    npc.group.position.x = this.tennisNpcBase.x + cosY * lat;
+    npc.group.position.z = this.tennisNpcBase.z - sinY * lat;
+    npc.group.position.y = this.ground.heightAt(npc.group.position.x, npc.group.position.z);
   }
 
   checkRallyReward() {
