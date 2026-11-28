@@ -11,6 +11,8 @@ export const CONFIG = {
     heliVolume: 0.5,    // volume du rotor d'hélicoptère (atténué avec la distance)
     crashVolume: 0.9,   // volume du crash de l'hélicoptère à l'impact
     musicFile: 'music/gymnopedie1.ogg', // musique de fond (libre de droits, voir public/music/CREDITS.txt)
+    jetskiFile: 'sounds/jetski-engine.mp3', // moteur de jet ski, enregistrement CC0 (voir public/sounds/CREDITS.txt)
+    jetskiVolume: 0.55, // volume du moteur de jet ski (playbackRate = régime selon la vitesse)
     musicVolume: 0.3,   // volume de la musique de fond
   },
 

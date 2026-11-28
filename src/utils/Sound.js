@@ -25,6 +25,8 @@ export class Sound {
     for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
     this.engine = null; // nœuds du moteur tant qu'il tourne
     this.heli = null;   // nœuds du rotor tant qu'il tourne
+    this.jetskiEl = null;      // élément HTMLAudio du moteur de jet ski
+    this.jetskiPlaying = false;
     const unlock = () => this.resume();
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', unlock);
@@ -129,6 +131,34 @@ export class Sound {
     setTimeout(() => { try { e.o1.stop(); e.o2.stop(); e.noise.stop(); e.putter.stop(); } catch (_) { /* déjà stoppé */ } }, 300);
   }
 
+
+  // --- Moteur de jet ski : enregistrement réel CC0 en boucle (Freesound 212441),
+  // volume + playbackRate = régime (0..1 selon la vitesse du jetski) ---
+  jetskiOn() {
+    if (!this.enabled || typeof Audio === 'undefined') return;
+    if (!this.jetskiEl) {
+      const base = (import.meta.env && import.meta.env.BASE_URL) || '/'; // base Vite
+      this.jetskiEl = new Audio(base + this.cfg.jetskiFile);
+      this.jetskiEl.loop = true;
+      this.jetskiEl.volume = 0;
+    }
+    if (this.jetskiPlaying) return;
+    this.jetskiPlaying = true;
+    this.jetskiEl.currentTime = 5; // saute le démarrage : la boucle tourne en pleine conduite
+    this.jetskiEl.play().catch(() => {});
+  }
+
+  setJetski(rpm) { // rpm 0..1 (|speed| / maxSpeed)
+    if (!this.jetskiEl || !this.jetskiPlaying) return;
+    this.jetskiEl.volume = this.cfg.jetskiVolume * Math.max(0.15, Math.min(1, rpm)); // ralenti jamais muet
+    this.jetskiEl.playbackRate = 0.8 + rpm * 0.55; // 0.8..1.35 : le régime monte avec la vitesse
+  }
+
+  jetskiOff() {
+    if (!this.jetskiEl || !this.jetskiPlaying) return;
+    this.jetskiPlaying = false;
+    this.jetskiEl.pause();
+  }
   // --- Crash (hélicoptère qui s'écrase au sol) : grosse explosion ---
   crash() {
     if (!this.enabled) return;

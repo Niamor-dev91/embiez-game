@@ -1102,6 +1102,14 @@ export class Game {
         this.sound.engineOff();
       }
 
+      // Son continu : moteur de jet ski (enregistrement CC0) quand on le conduit
+      if (this.vehicle && this.vehicle.type === 'jetski' && this.player.alive) {
+        this.sound.jetskiOn();
+        this.sound.setJetski(Math.abs(this.vehicle.speed) / CONFIG.boat.maxSpeed.jetski);
+      } else {
+        this.sound.jetskiOff();
+      }
+
       // Mission "Livraison de pastis" : timer + succès si la voiture est assez proche du client
       this.updateMission(delta);
       this.updateMissionHeli(delta);
