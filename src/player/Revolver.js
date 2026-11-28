@@ -8,6 +8,35 @@ import { addOutline } from '../utils/Outline.js';
 // low-poly + couleurs vives + outline noir toon. 6 balles, rechargement
 // automatique quand le chargeur est vide.
 
+// Raquette de tennis en view model FPS (quand le joueur est sur un court de
+// tennis, elle remplace le revolver). Même position que le revolver.
+export function buildRacketViewModel() {
+  const c = CONFIG.weapon.revolver.colors;
+  const vp = CONFIG.weapon.revolver.viewPos;
+  const g = new THREE.Group();
+  const frame = new THREE.MeshLambertMaterial({ color: CONFIG.tennis.racketColor });
+  const cord = new THREE.MeshLambertMaterial({ color: 0xf0eeda });
+  const manche = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.32, 0.035), frame);
+  manche.position.set(0, -0.18, 0);
+  const tete = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.028, 8, 20), frame);
+  tete.position.set(0, 0.05, 0);
+  g.add(manche, tete);
+  for (const oy of [-0.06, 0, 0.06]) {
+    const s = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.008, 0.004), cord);
+    s.position.set(0, 0.05 + oy, 0);
+    g.add(s);
+  }
+  for (const ox of [-0.06, 0, 0.06]) {
+    const s = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.2, 0.004), cord);
+    s.position.set(ox, 0.05, 0);
+    g.add(s);
+  }
+  addOutline(g, 1.08, c.outline);
+  g.position.set(vp.x, vp.y, vp.z);
+  g.rotation.x = -0.12;
+  return g;
+}
+
 export class Revolver {
 
   constructor(scene, camera) {

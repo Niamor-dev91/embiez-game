@@ -1336,6 +1336,12 @@ export class Game {
           this.checkRallyReward();
           const from = np.clone(); from.y += 1.4;
           const target = this.player.group.position.clone(); target.y += 1.2;
+          // relance à droite ou à gauche du joueur (±50 cm) : il doit se déplacer pour la récupérer
+          const dx = target.x - from.x, dz = target.z - from.z;
+          const len = Math.hypot(dx, dz) || 1;
+          const off = (Math.random() * 2 - 1) * 1.5; // ±1,50 m : le joueur doit se déplacer
+          target.x += (-dz / len) * off;
+          target.z += (dx / len) * off;
           b.vel.copy(target.sub(from).normalize()).multiplyScalar(t.npcBallSpeed);
           b.vel.y += 3.0;
           b.owner = 'pnj';

@@ -120,3 +120,30 @@ export function addGun(h, color = 0x222222) {
   h.group.add(gun);
   return gun;
 }
+
+// Raquette de tennis à la main droite (PNJ joueur de tennis du Racket Club)
+export function addRacket(h, frameColor = 0xd84a2a) {
+  const g = new THREE.Group();
+  const frame = new THREE.MeshLambertMaterial({ color: frameColor });
+  const cord = new THREE.MeshLambertMaterial({ color: 0xf0eeda });
+  const manche = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.34, 0.04), frame);
+  manche.position.set(0, 0.17, 0); // manche dans la main (origine), tête au bout
+  const tete = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.028, 6, 16), frame);
+  tete.position.set(0, 0.44, 0);
+  g.add(manche, tete);
+  for (const oy of [-0.07, 0, 0.07]) { // cordage horizontal
+    const s = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.008, 0.004), cord);
+    s.position.set(0, 0.44 + oy, 0);
+    g.add(s);
+  }
+  for (const ox of [-0.07, 0, 0.07]) { // cordage vertical
+    const s = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.22, 0.004), cord);
+    s.position.set(ox, 0.44, 0);
+    g.add(s);
+  }
+  g.position.set(0.32, 0.85, 0.2);
+  g.rotation.x = -0.5; // raquette levée
+  h.group.add(g);
+  return g;
+}
+
