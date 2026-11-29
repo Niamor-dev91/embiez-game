@@ -1453,7 +1453,17 @@ export class Game {
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(CONFIG.tennis.ballRadius, 10, 8), this.ballMat);
     mesh.position.copy(from);
     this.scene.add(mesh);
-    this.balls.push({ mesh, vel: dir.clone().multiplyScalar(speed).add(new THREE.Vector3(0, up, 0)), owner, age: 0 });
+    this.balls.push({
+      mesh,
+      vel: dir.clone().multiplyScalar(speed).add(new THREE.Vector3(0, up, 0)),
+      owner,
+      age: 0,
+      bounces: 0,       // nombre de rebonds déjà faits
+      out: false,       // balle tombée au sol / dans le filet : plus renvoyable
+      resting: false,   // balle immobile au sol (après le 4e rebond)
+      restT: 0,         // temps passé immobile au sol
+      bounceCap: this.bounceCapAt(from.x, from.y, from.z), // hauteur max du 1er rebond
+    });
   }
 
   launchTennisBall() { // tir du joueur sur un court : la raquette envoie une balle
@@ -1488,73 +1498,130 @@ export class Game {
     }
   }
 
-  updateTennisBalls(delta) { // balles en vol : gravité, sol, renvois PNJ <-> joueur
+  // Balles en vol : gravité, rebonds sur le sol, renvois PNJ <-> joueur.
+  // Rebond réaliste : le 1er rebond ne monte jamais plus haut que la hauteur à
+  // laquelle la balle a été émise, chaque rebond suivant est deux fois moins haut
+  // que le précédent (restitution √0,5), et après 4 rebonds la balle s'immobilise
+  // au sol puis disparaît.
+  updateTennisBalls(delta) {
     const t = CONFIG.tennis;
+    const r = t.ballRadius;
+    // intégration en pas de temps courts : rebond stable même à basse fréquence d'images
+    const steps = Math.max(1, Math.ceil(delta / 0.008));
+    const dt = delta / steps;
     for (let i = this.balls.length - 1; i >= 0; i--) {
       const b = this.balls[i];
       b.age += delta;
-      b.vel.y -= t.ballGravity * delta;
-      b.mesh.position.addScaledVector(b.vel, delta);
       const p = b.mesh.position;
       let dead = false;
-      // franchissement du filet du court : la balle doit passer AU-DESSUS (sinon "dans le filet")
-      const net = this.tennisNet;
-      if (net && b.owner === 'player') { // seul le coup du joueur doit passer au-dessus du filet
-        const cosN = Math.cos(net.yaw), sinN = Math.sin(net.yaw);
-        const xPrev = p.x - b.vel.x * delta, zPrev = p.z - b.vel.z * delta, yPrev = p.y - b.vel.y * delta;
-        const lzPrev = (xPrev - net.cx) * sinN + (zPrev - net.cz) * cosN - net.lzNet;
-        const lzNow = (p.x - net.cx) * sinN + (p.z - net.cz) * cosN - net.lzNet;
-        if (lzPrev !== lzNow && lzPrev * lzNow <= 0) { // le plan du filet est franchi
-          const f = lzPrev / (lzPrev - lzNow);
-          const xC = xPrev + (p.x - xPrev) * f, zC = zPrev + (p.z - zPrev) * f, yC = yPrev + (p.y - yPrev) * f;
-          const lxC = (xC - net.cx) * cosN - (zC - net.cz) * sinN;
-          if (Math.abs(lxC) <= net.halfW && yC < net.y + 1.0) { // sous le filet = dans le filet
-            dead = true; this.rally = 0;
-            this.notice = '🎾 dans le filet !';
-            this.noticeTimer = 2;
+      for (let s = 0; s < steps && !dead; s++) {
+        if (b.resting) break; // balle arrêtée au sol : plus rien ne bouge
+        const xPrev = p.x, yPrev = p.y, zPrev = p.z;
+        b.vel.y -= t.ballGravity * dt; // gravité
+        p.addScaledVector(b.vel, dt);
+        // franchissement du filet du court : la balle doit passer AU-DESSUS (sinon "dans le filet")
+        const net = this.tennisNet;
+        if (net && b.owner === 'player' && !b.out) { // seul le coup du joueur doit passer au-dessus du filet
+          const cosN = Math.cos(net.yaw), sinN = Math.sin(net.yaw);
+          const lzPrev = (xPrev - net.cx) * sinN + (zPrev - net.cz) * cosN - net.lzNet;
+          const lzNow = (p.x - net.cx) * sinN + (p.z - net.cz) * cosN - net.lzNet;
+          if (lzPrev !== lzNow && lzPrev * lzNow <= 0) { // le plan du filet est franchi
+            const f = lzPrev / (lzPrev - lzNow);
+            const xC = xPrev + (p.x - xPrev) * f, zC = zPrev + (p.z - zPrev) * f, yC = yPrev + (p.y - yPrev) * f;
+            const lxC = (xC - net.cx) * cosN - (zC - net.cz) * sinN;
+            if (Math.abs(lxC) <= net.halfW && yC < net.y + 1.0) { // sous le filet = dans le filet
+              if (!b.out) { b.out = true; this.rally = 0; }
+              this.notice = '🎾 dans le filet !';
+              this.noticeTimer = 2;
+              // le filet absorbe la balle : elle retombe presque à la verticale
+              p.set(xC, yC, zC);
+              b.vel.multiplyScalar(0.15);
+              b.vel.y = -Math.abs(b.vel.y);
+              this.sound.bounce(0.12, 0);
+            }
+          }
+        }
+        // --- sol : la balle rebondit (au lieu de disparaître) ---
+        const gy = this.ground.heightAt(p.x, p.z);
+        if (p.y - r <= gy && b.vel.y <= 0) {
+          p.y = gy + r; // la balle repose sur le sol (aucune pénétration)
+          const impact = -b.vel.y;                     // vitesse d'impact (m/s)
+          const vyNext = impact * t.ballBounceDamping;  // vitesse verticale du rebond
+          // hauteur (centre de la balle) qu'atteindrait ce rebond au-dessus du sol
+          const apex = r + (vyNext * vyNext) / (2 * t.ballGravity);
+          const bounces = b.bounces < t.ballMaxBounces
+            && vyNext >= t.ballMinBounce
+            && apex <= b.bounceCap; // jamais plus haut que la hauteur d'émission de la balle
+          if (!b.out) { b.out = true; this.rally = 0; } // balle au sol = échange perdu
+          if (bounces) {
+            b.bounces++;
+            b.vel.y = vyNext;
+            b.vel.x *= t.ballGroundFriction; // frottement au contact du sol
+            b.vel.z *= t.ballGroundFriction;
+            this.sound.bounce(0.05 + 0.16 * Math.min(1, impact / 6), 0); // "poc" du rebond
+          } else { // 4 rebonds atteints (ou rebond trop faible) : elle arrête de rebondir
+            b.vel.set(0, 0, 0);
+            b.resting = true;
+            this.sound.bounce(0.05 + 0.1 * Math.min(1, impact / 6), 0);
+            break;
+          }
+        }
+        if (b.out) continue; // balle tombée au sol : plus renvoyable
+        if (b.owner === 'player' && this.tennisNpc && this.tennisNpc.hp > 0) {
+          const np = this.tennisNpc.group.position;
+          if (Math.hypot(p.x - np.x, p.z - np.z) < 1.2 && p.y > np.y - 0.5 && p.y < np.y + 2.1) {
+            this.rally++; // touché : le PNJ renvoie LA MEME balle vers le joueur
+            this.checkRallyReward();
+            const from = np.clone(); from.y += 1.4;
+            const target = this.player.group.position.clone(); target.y += 1.2;
+            // relance à droite ou à gauche du joueur (±50 cm) : il doit se déplacer pour la récupérer
+            const dx = target.x - from.x, dz = target.z - from.z;
+            const len = Math.hypot(dx, dz) || 1;
+            const off = (Math.random() * 2 - 1) * 1.5; // ±1,50 m : le joueur doit se déplacer
+            target.x += (-dz / len) * off;
+            target.z += (dx / len) * off;
+            b.vel.copy(target.sub(from).normalize()).multiplyScalar(t.npcBallSpeed);
+            b.vel.y += 3.0;
+            b.owner = 'pnj';
+            b.age = 0;
+            b.bounces = 0; // nouveau coup : les rebonds repartent de zéro
+            b.mesh.position.copy(np); b.mesh.position.y += 1.2; // repart de la raquette du PNJ
+            b.bounceCap = this.bounceCapAt(p.x, p.y, p.z);
+          }
+        } else if (b.owner === 'pnj' && this.player.alive) {
+          const pp = this.player.group.position;
+          if (Math.hypot(p.x - pp.x, p.z - pp.z) < 0.9 && p.y > pp.y - 0.5 && p.y < pp.y + 2) {
+            this.rally++; // le joueur renvoie automatiquement LA MEME balle vers le PNJ
+            this.checkRallyReward();
+            const target = this.tennisNpc.group.position.clone(); target.y += 1.3;
+            b.vel.copy(target.sub(this.camera.position).normalize()).multiplyScalar(t.ballSpeed);
+            b.vel.y += 2.6; // lob : repasse au-dessus du filet et retombe sur le PNJ
+            b.owner = 'player';
+            b.age = 0;
+            b.bounces = 0;
+            b.mesh.position.copy(this.camera.position);
+            b.bounceCap = this.bounceCapAt(p.x, p.y, p.z);
           }
         }
       }
-      if (p.y <= this.ground.heightAt(p.x, p.z) + 0.05) { dead = true; this.rally = 0; } // balle au sol = raté
-      if (!dead && b.owner === 'player' && this.tennisNpc && this.tennisNpc.hp > 0) {
-        const np = this.tennisNpc.group.position;
-        if (Math.hypot(p.x - np.x, p.z - np.z) < 1.2 && p.y > np.y - 0.5 && p.y < np.y + 2.1) {
-          this.rally++; // touché : le PNJ renvoie LA MEME balle vers le joueur
-          this.checkRallyReward();
-          const from = np.clone(); from.y += 1.4;
-          const target = this.player.group.position.clone(); target.y += 1.2;
-          // relance à droite ou à gauche du joueur (±50 cm) : il doit se déplacer pour la récupérer
-          const dx = target.x - from.x, dz = target.z - from.z;
-          const len = Math.hypot(dx, dz) || 1;
-          const off = (Math.random() * 2 - 1) * 1.5; // ±1,50 m : le joueur doit se déplacer
-          target.x += (-dz / len) * off;
-          target.z += (dx / len) * off;
-          b.vel.copy(target.sub(from).normalize()).multiplyScalar(t.npcBallSpeed);
-          b.vel.y += 3.0;
-          b.owner = 'pnj';
-          b.age = 0;
-          b.mesh.position.copy(np); b.mesh.position.y += 1.2; // repart de la raquette du PNJ
-        }
-      }
-      if (!dead && b.owner === 'pnj' && this.player.alive) {
-        const pp = this.player.group.position;
-        if (Math.hypot(p.x - pp.x, p.z - pp.z) < 0.9 && p.y > pp.y - 0.5 && p.y < pp.y + 2) {
-          this.rally++; // le joueur renvoie automatiquement LA MEME balle vers le PNJ
-          this.checkRallyReward();
-          const target = this.tennisNpc.group.position.clone(); target.y += 1.3;
-          b.vel.copy(target.sub(this.camera.position).normalize()).multiplyScalar(t.ballSpeed);
-          b.vel.y += 2.6; // lob : repasse au-dessus du filet et retombe sur le PNJ
-          b.owner = 'player';
-          b.age = 0;
-          b.mesh.position.copy(this.camera.position);
-        }
+      if (!dead && b.resting) { // balle immobile : elle reste un instant au sol puis disparaît
+        b.restT += delta;
+        if (b.restT > t.ballRestTime) dead = true;
       }
       if (!dead && b.age > 8) dead = true;
       if (dead) {
         this.scene.remove(b.mesh);
+        b.mesh.geometry.dispose(); // la balle ne revient pas : on libère sa géométrie
         this.balls.splice(i, 1);
       }
     }
+  }
+
+  // Hauteur maximale du 1er rebond d'une balle émise à (x, y, z) : la hauteur de
+  // son point d'émission au-dessus du sol (plafonnée par CONFIG.tennis.ballMaxBounceHeight)
+  bounceCapAt(x, y, z) {
+    const t = CONFIG.tennis;
+    return Math.min(t.ballMaxBounceHeight, Math.max(0.1, y - this.ground.heightAt(x, z)));
   }
 
   // --- Boucle principale ---

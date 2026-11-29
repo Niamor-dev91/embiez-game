@@ -2,6 +2,7 @@ import { CONFIG } from '../config.js';
 
 // Son 100 % procédural via WebAudio (aucune dépendance, aucun fichier audio) :
 // - shoot()     : coup de feu (burst de bruit + grave qui tombe), one-shot
+// - bounce()    : rebond de balle de tennis (claquement aigu très bref), one-shot
 // - engineOn/ setEngine/ engineOff : moteur de voiture en boucle (pitch = vitesse)
 // - heliOn/ setHeli/ heliOff       : rotor d'hélicoptère en boucle (bruit modulé
 //   "wop wop" par un LFO carré ~11 Hz + grondement)
@@ -84,6 +85,27 @@ export class Sound {
     g2.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
     o.connect(g2); g2.connect(this.master);
     o.start(t); o.stop(t + 0.16);
+  }
+
+  // --- Rebond de balle de tennis : claquement sec très court, one-shot.
+  // volume 0..1 (atténué par la hauteur du rebond), distance en m (atténuation)
+  bounce(volume = 0.3, distance = 0) {
+    if (!this.enabled) return;
+    const t = this.ctx.currentTime;
+    const v = this.cfg.shootVolume * volume * Math.max(0, 1 - distance / 250);
+    if (v <= 0.001) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.playbackRate.value = 1.5 + Math.random() * 0.5; // plus aigu qu'un coup de feu
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 2400;
+    bp.Q.value = 1.2;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(v, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.07); // "poc" très bref
+    src.connect(bp); bp.connect(g); g.connect(this.master);
+    src.start(t); src.stop(t + 0.09);
   }
 
   // --- Moteur de voiture : boucle continue, allumée/éteinte ---

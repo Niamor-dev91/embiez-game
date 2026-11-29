@@ -436,6 +436,12 @@ export const CONFIG = {
     ballSpeed: 18,           // vitesse de la balle lancée par le joueur (m/s)
     npcBallSpeed: 15,        // vitesse de la balle renvoyée par le PNJ
     ballGravity: 9.8,        // gravité des balles (m/s²)
+    ballBounceDamping: 0.7071, // restitution verticale au sol : √0,5 => chaque rebond est 2 fois moins haut que le précédent
+    ballMaxBounces: 4,       // nombre de rebonds avant que la balle arrête de rebondir
+    ballGroundFriction: 0.78, // vitesse horizontale conservée à chaque rebond
+    ballMinBounce: 0.6,      // vitesse verticale mini (m/s) : en dessous, la balle ne rebondit plus
+    ballRestTime: 1.6,       // temps (s) où la balle immobile reste au sol avant de disparaître
+    ballMaxBounceHeight: 1.2, // hauteur max du 1er rebond (m) : jamais plus haut que l'émission
     rallyTarget: 10,         // échanges de suite pour gagner la récompense
     rallyReward: 100,        // récompense (€)
     racketColor: 0xd84a2a,   // cadre de la raquette
