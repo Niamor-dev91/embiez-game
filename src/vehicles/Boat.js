@@ -4,6 +4,7 @@ import { CONFIG } from '../config.js';
 import { Input } from '../utils/Input.js';
 import { addOutline } from '../utils/Outline.js';
 import osmData from '../world/data/embiez-osm.js';
+import { buildHans350 } from './Hans350.js';
 
 // Bateaux utilisables au port : voilier, bateau à moteur ou jetski (type).
 // Conduite sur l'eau (ZQSD comme la voiture) ; le bateau s'ARRÊTE au
@@ -151,7 +152,7 @@ export class Boat {
   }
 
   get label() {
-    return { voilier: 'le voilier', moteur: 'le bateau à moteur', jetski: 'le jetski' }[this.type];
+    return { voilier: 'le voilier', hans350: 'le Hans 350', moteur: 'le bateau à moteur', jetski: 'le jetski' }[this.type];
   }
 
   createMesh() {
@@ -163,6 +164,7 @@ export class Boat {
     this.group.add(this.hull);
 
     if (this.type === 'voilier') this.buildSailboat(mat, c);
+    else if (this.type === 'hans350') buildHans350(this.hull, { colors: { ...c, lisere: 0x3a4a58 } }); // liseré gris ardoise du Hans
     else if (this.type === 'moteur') this.buildMotorboat(mat, c);
     else this.buildJetski(mat, c);
 

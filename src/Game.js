@@ -307,6 +307,7 @@ export class Game {
     for (const e of CONFIG.boat.dockExtra) { // 3 voiliers blancs à liseré vert/rouge/jaune sur les quais suivants
       docks.push({ ...spots[docks.length], type: e.type, lisere: e.lisere });
     }
+    for (const f of (CONFIG.boat.dockFixed || [])) docks.push({ x: f.x, z: f.z, yaw: f.yaw, type: f.type }); // Hans 350, bassin d'entrée du port
     this.boats = docks.map((d) => new Boat(this.scene, this.ground, d));
     console.log('[Boats] ' + this.boats.length + ' bateaux amarrés : '
       + this.boats.map((b) => b.type + (b.lisereColor !== CONFIG.boat.colors.lisere ? ' liseré #' + b.lisereColor.toString(16) : '')).join(', '));

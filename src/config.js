@@ -167,24 +167,27 @@ export const CONFIG = {
     types: ['voilier', 'moteur', 'jetski'],
     dockCount: 6,            // places d'amarrage utilisées au port (3 bateaux de base + 3 voiliers colorés)
     dockMinSpacing: 14,     // espacement min entre deux amarrages (m) : les bateaux ne se touchent pas
+    dockFixed: [             // Hans 350 amarré dans le bassin à l'entrée du port (NNE du spawn)
+      { type: 'hans350', x: 68, z: -486, yaw: Math.PI }, // coque face au large (nord)
+    ],
     dockExtra: [             // 3 voiliers supplémentaires, coques BLANCHES, liserés vert / rouge / jaune
       { type: 'voilier', lisere: 0x2fa84a },
       { type: 'voilier', lisere: 0xd84a2a },
       { type: 'voilier', lisere: 0xf0c020 },
     ],
 
-    maxSpeed: { voilier: 10, moteur: 15, jetski: 24 },       // m/s en avant (jetski > moteur > voilier)
-    maxReverseSpeed: { voilier: 2.5, moteur: 4, jetski: 6 }, // m/s en marche arrière
+    maxSpeed: { voilier: 10, hans350: 11, moteur: 15, jetski: 24 }, // m/s en avant (jetski > moteur > voilier)
+    maxReverseSpeed: { voilier: 2.5, hans350: 3, moteur: 4, jetski: 6 }, // m/s en marche arrière
     acceleration: 6,
     brake: 10,
     friction: 2.5,
-    turnSpeed: { voilier: 1.0, moteur: 1.7, jetski: 2.6 },    // rad/s (jetski très maniable)
-    interactDistance: { voilier: 5, moteur: 4.5, jetski: 3.5 }, // distance max pour monter avec E
-    cameraDistance: { voilier: 15, moteur: 12, jetski: 8.5 },  // caméra 3e personne
+    turnSpeed: { voilier: 1.0, hans350: 1.0, moteur: 1.7, jetski: 2.6 }, // rad/s (jetski très maniable)
+    interactDistance: { voilier: 5, hans350: 8, moteur: 4.5, jetski: 3.5 }, // E pour monter (hans350 : rayon 5.5 + marge, sinon la collision bloque avant dêtre assez proche)
+    cameraDistance: { voilier: 15, hans350: 17, moteur: 12, jetski: 8.5 }, // caméra 3e personne
     floatHeight: 0.35,       // hauteur de flottaison de base
-    floatOffset: { voilier: 0, moteur: -0.2, jetski: -0.55 }, // jetski et moteur s'enfoncent : la coque ne survole plus l'eau
+    floatOffset: { voilier: 0, hans350: -0.05, moteur: -0.2, jetski: -0.55 }, // jetski et moteur s'enfoncent : la coque ne survole plus l'eau
     jetskiPitch: 0.09,      // cabrage max (rad) quand le jetski accélère
-    radius: { voilier: 4.2, moteur: 3.2, jetski: 1.6 }, // rayons de collision
+    radius: { voilier: 4.2, hans350: 5.5, moteur: 3.2, jetski: 1.6 }, // rayons de collision (Hans 350 : 10,7 m)
     colors: {
       coque: 0xf5f2ea,       // coque du voilier (blanc cassé)
       pont: 0xb08a5e,        // pont en bois
