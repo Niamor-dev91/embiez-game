@@ -52,7 +52,7 @@ export class Game {
     this.eHeld = false;  // détection de front montant pour la touche E
     this.inChapel = false;    // joueur dans la chapelle Sainte-Cécile
     this.wasInChapel = false; // pour détecter l'entrée (soin des PV)
-    this.weapon = 'revolver';     // arme courante ('revolver' | 'fist')
+    this.weapon = 'fist';         // arme courante au depart : mains nues ('revolver' | 'fist')
     this.weaponUiOpen = false;    // sélecteur d'armes affiché
     this.weaponUiSel = 0;         // index de l'arme surlignée dans le sélecteur
     this.weaponUiTimer = 0;       // fermeture auto de l'UI
@@ -458,7 +458,7 @@ export class Game {
     if (this.vehicle) this.exitVehicle();
     this.player.respawn();   // retour au spawn, PV max
     this.revolver.reset();   // chargeur plein + stock de balles max
-    this.weapon = 'revolver';  // arme de départ
+    this.weapon = 'fist';      // arme de départ : mains nues
     this.closeWeaponUi(false);
     this.wanted = false;
     this.wantedTimer = 0; // recherche levée au restart
