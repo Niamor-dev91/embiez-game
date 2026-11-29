@@ -66,7 +66,7 @@ export class Buildings {
 
     list.forEach((b, i) => {
       const y = this.terrain.heightAt(b.cx, b.cz);
-      const roofH = Math.min(b.w, b.d) * p.roofHeightFactor;
+      const roofH = Math.min(b.w, b.d) * (b.roofFactor ?? p.roofHeightFactor); // roofFactor par bâtiment (ex. hôtel : toit plat)
       e.set(0, b.yaw, 0);
       q.setFromEuler(e);
 
