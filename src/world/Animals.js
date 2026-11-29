@@ -72,50 +72,168 @@ export class Horse {
   constructor(scene, ground, field, seed) {
     this.ground = ground;
     this.rand = mulberry32(seed);
-    const f = CONFIG.animals;
-    // couleurs de robe selon le seed (bai / alezan / noir)
-    const coats = [0x8a5a2a, 0xb07a3a, 0x3a2a20];
-    const coat = coats[seed % coats.length];
-    const dark = 0x241812;
+    // robe selon le seed (bai, alezan brûlé, noir, gris) avec crins assortis
+    const coats = [
+      { body: 0x8a5424, mane: 0x1c130c, muzzle: 0x3a2a1e }, // bai : crins noirs
+      { body: 0xa96a30, mane: 0x7a3c16, muzzle: 0x5a3014 }, // alezan brûlé
+      { body: 0x2a2019, mane: 0x15100c, muzzle: 0x1e1712 }, // noir
+      { body: 0xb6b0a4, mane: 0x6a6560, muzzle: 0x8c867c }, // gris
+    ];
+    const c = coats[seed % coats.length];
+    const hoof = 0x1a1410;
 
     this.group = new THREE.Group();
-    const mat = (c) => new THREE.MeshLambertMaterial({ color: c });
+    const mats = new Map();
+    const mat = (color) => {
+      if (!mats.has(color)) mats.set(color, new THREE.MeshLambertMaterial({ color }));
+      return mats.get(color);
+    };
+    // outline toon (même style que les PNJ) : coque noire en BackSide
+    const shellMat = new THREE.MeshBasicMaterial({
+      color: CONFIG.props.outlineColor,
+      side: THREE.BackSide,
+    });
+    const add = (parent, mesh, k = 1.08) => {
+      const shell = new THREE.Mesh(mesh.geometry, shellMat);
+      shell.position.copy(mesh.position);
+      shell.rotation.copy(mesh.rotation);
+      shell.scale.copy(mesh.scale).multiplyScalar(k);
+      parent.add(mesh, shell);
+      return mesh;
+    };
 
-    // corps
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.75, 1.7), mat(coat));
-    body.position.y = 1.0;
-    this.group.add(body);
-    // cou + tête (à l'avant, +z local)
-    const neck = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.7, 0.4), mat(coat));
-    neck.position.set(0, 1.55, 0.85);
-    neck.rotation.x = -0.5;
-    this.group.add(neck);
+    // corps : capsule allongée + poitrail et arrière-train rebondis (formes lisses)
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.36, 0.9, 6, 16), mat(c.body));
+    body.rotation.x = Math.PI / 2;
+    body.position.y = 1.06;
+    add(this.group, body, 1.06);
+    const chest = new THREE.Mesh(new THREE.SphereGeometry(0.34, 16, 12), mat(c.body));
+    chest.position.set(0, 1.1, 0.55);
+    add(this.group, chest, 1.07);
+    const rump = new THREE.Mesh(new THREE.SphereGeometry(0.37, 16, 12), mat(c.body));
+    rump.position.set(0, 1.07, -0.6);
+    add(this.group, rump, 1.07);
+
+    // cou : pivot à l'épaule (animé quand le cheval broute), penché vers l'avant
+    this.neck = new THREE.Group();
+    this.neck.position.set(0, 1.38, 0.62);
+    this.neck.rotation.x = 0.55;
+    this.group.add(this.neck);
+    const neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.3, 0.9, 12), mat(c.body));
+    neckMesh.position.y = 0.42;
+    add(this.neck, neckMesh, 1.1);
+    // crinière : mèches lisses (boules aplaties) le long du dessus du cou
+    for (let i = 0; i < 7; i++) {
+      const t = i / 6;
+      const strand = new THREE.Mesh(new THREE.SphereGeometry(0.1 - t * 0.03, 12, 10), mat(c.mane));
+      strand.scale.set(0.45, 1.2, 1);
+      strand.position.set(0, 0.16 + t * 0.68, -0.24 + t * 0.12);
+      add(this.neck, strand, 1.12);
+    }
+
+    // tête au bout du cou, tout en formes arrondies (style dessin animé) :
+    // crâne, joues, chanfrein, museau, narines, liste blanche, yeux, oreilles
     this.head = new THREE.Group();
-    const skull = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.36, 0.55), mat(coat));
-    const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, 0.35), mat(dark));
-    muzzle.position.set(0, -0.08, 0.4);
-    const mane = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.55, 0.16), mat(dark));
-    mane.position.set(0, 0.12, -0.2);
-    this.head.add(skull, muzzle, mane);
-    this.head.position.set(0, 1.95, 1.05);
-    this.group.add(this.head);
-    // queue à l'arrière
-    this.tail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.6, 0.12), mat(dark));
-    this.tail.position.set(0, 1.15, -0.9);
-    this.tail.rotation.x = 0.4;
+    this.head.position.set(0, 0.88, 0.02);
+    this.neck.add(this.head);
+    // crâne : boule allongée vers l'arrière
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 12), mat(c.body));
+    skull.scale.set(0.85, 1.0, 1.35);
+    skull.position.set(0, 0.03, -0.02);
+    add(this.head, skull, 1.09);
+    // joues (arcades jugales) : élargissent la tête sous les yeux
+    for (const sx of [-1, 1]) {
+      const jowl = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), mat(c.body));
+      jowl.scale.set(0.6, 0.9, 1.2);
+      jowl.position.set(sx * 0.13, -0.1, 0.0);
+      add(this.head, jowl, 1.12);
+    }
+    // chanfrein : capsule lisse vers l'avant, légèrement busquée
+    const face = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.18, 4, 10), mat(c.body));
+    face.rotation.x = Math.PI / 2 + 0.06;
+    face.position.set(0, -0.02, 0.26);
+    add(this.head, face, 1.11);
+    // museau : boule allongée descendante
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 10), mat(c.muzzle));
+    nose.scale.set(0.85, 0.75, 1.35);
+    nose.position.set(0, -0.08, 0.4);
+    add(this.head, nose, 1.13);
+    // narines (deux points sombres sur le devant du museau)
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x101018 });
+    for (const sx of [-0.045, 0.045]) {
+      const nostril = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 8), eyeMat);
+      nostril.position.set(sx, -0.1, 0.52);
+      this.head.add(nostril);
+    }
+    if (seed % 2 === 0) {
+      // liste blanche : bande lisse qui dépasse du chanfrein (une robe sur deux)
+      const blaze = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 10), mat(0xe8e2d8));
+      blaze.scale.set(0.6, 1.3, 2.8);
+      blaze.position.set(0, 0.03, 0.26);
+      add(this.head, blaze, 1.18);
+    }
+    // yeux : hauts, reculés près des oreilles et SUR LES CÔTÉS du crâne
+    // (bien saillants — un cheval ne voit pas du bout du nez)
+    for (const sx of [-1, 1]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 10), eyeMat);
+      eye.position.set(sx * 0.15, 0.13, -0.02);
+      this.head.add(eye);
+    }
+    for (const sx of [-0.08, 0.08]) {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.18, 10), mat(c.body));
+      ear.position.set(sx, 0.28, -0.08);
+      ear.rotation.z = sx > 0 ? -0.15 : 0.15;
+      add(this.head, ear, 1.2);
+    }
+    // toupet : boule aplatie sur le front
+    const forelock = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 10), mat(c.mane));
+    forelock.scale.set(0.8, 1.1, 0.8);
+    forelock.position.set(0, 0.27, 0.08);
+    add(this.head, forelock, 1.16);
+
+    // queue : pivot au haut de la croupe, mèches qui retombent vers l'arrière
+    this.tail = new THREE.Group();
+    this.tail.position.set(0, 1.3, -0.88);
+    this.tail.rotation.x = 0.45;
     this.group.add(this.tail);
-    // 4 pattes (group pivot à la hanche pour l'animation de marche)
+    for (const [ox, rz] of [[-0.05, 0.16], [0, 0], [0.05, -0.16]]) {
+      const strand = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.02, 0.78, 8), mat(c.mane));
+      strand.position.set(ox, -0.36, ox * 1.5);
+      strand.rotation.z = rz;
+      add(this.tail, strand, 1.18);
+    }
+
+    // 4 pattes en 2 segments (pivot hanche + genou) avec sabot, pour la marche
     this.legs = [];
-    const legPos = [[-0.25, 0.55], [0.25, 0.55], [-0.25, -0.55], [0.25, -0.55]];
+    const legPos = [[-0.24, 0.62], [0.24, 0.62], [-0.24, -0.6], [0.24, -0.6]];
     for (const [lx, lz] of legPos) {
       const hip = new THREE.Group();
-      hip.position.set(lx, 0.72, lz);
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.72, 0.14), mat(coat));
-      leg.position.y = -0.36;
-      hip.add(leg);
+      hip.position.set(lx, 1.02, lz);
+      // cuisse : capsule lisse
+      const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.33, 4, 10), mat(c.body));
+      upper.position.y = -0.25;
+      add(hip, upper, 1.1);
+      const knee = new THREE.Group();
+      knee.position.y = -0.5;
+      hip.add(knee);
+      // canon : cylindre effilé lisse
+      const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.42, 10), mat(c.body));
+      lower.position.y = -0.2;
+      add(knee, lower, 1.14);
+      const hoofMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.12, 10), mat(hoof));
+      hoofMesh.position.y = -0.46;
+      add(knee, hoofMesh, 1.22);
+      if (seed % 2 === 1) {
+        // balzanes blanches au-dessus du sabot (une robe sur deux)
+        const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.07, 0.14, 10), mat(0xe8e2d8));
+        sock.position.y = -0.34;
+        add(knee, sock, 1.17);
+      }
+      this.legs.push({ hip, knee });
       this.group.add(hip);
-      this.legs.push(hip);
     }
+    // légère variation de taille d'un cheval à l'autre
+    this.group.scale.setScalar(0.92 + this.rand() * 0.18);
     scene.add(this.group);
 
     // --- Circuit en 8 (lemniscate de Bernoulli) autour du champ + bruit seeded ---
@@ -181,14 +299,25 @@ export class Horse {
       this.group.rotation.y += diff * Math.min(1, 6 * delta);
     }
     pos.y = this.ground.heightAt(pos.x, pos.z);
-    // animation de marche : pattes en opposition, tête et queue qui bougent
+    // animation de marche : diagonales en opposition, genou qui plie au
+    // passage de la jambe, tête qui broute pendant les pauses, queue qui
+    // chasse les mouches et léger cabotage du corps
     this.walkPhase += this.speed * delta * 3.2;
-    const sw = Math.sin(this.walkPhase) * 0.45 * Math.min(1, this.speed);
-    this.legs[0].rotation.x = sw;
-    this.legs[3].rotation.x = sw;
-    this.legs[1].rotation.x = -sw;
-    this.legs[2].rotation.x = -sw;
-    this.head.rotation.x = (this.pauseTimer > 0 ? 0.7 : 0) + Math.sin(this.walkPhase * 0.5) * 0.06; // broute quand en pause
-    this.tail.rotation.z = Math.sin(this.walkPhase * 0.7) * 0.25;
+    const swing = Math.min(1, this.speed);
+    const sw = Math.sin(this.walkPhase) * 0.42 * swing;
+    for (let i = 0; i < 4; i++) {
+      const leg = this.legs[i];
+      const s = i === 0 || i === 3 ? sw : -sw; // diagonal (0,3) vs (1,2)
+      leg.hip.rotation.x = s;
+      leg.knee.rotation.x = Math.max(0, -s) * 0.85; // plie quand la jambe avance
+    }
+    // broute : le cou descend vers l'herbe pendant la pause (transition douce)
+    this.graze = (this.graze || 0) + ((this.pauseTimer > 0 ? 1 : 0) - (this.graze || 0)) * Math.min(1, 4 * delta);
+    this.neck.rotation.x = 0.55 + this.graze * 2.2 + Math.sin(this.walkPhase * 0.5) * 0.05;
+    this.head.rotation.x = -this.graze * 0.8; // la tête se plie au niveau de la nuque
+    this.tail.rotation.z = Math.sin(this.walkPhase * 0.7) * 0.3;
+    this.tail.rotation.y = Math.sin(this.walkPhase * 0.9) * 0.12;
+    // cabotage du corps au pas
+    this.group.position.y = pos.y + Math.abs(Math.sin(this.walkPhase)) * 0.035 * swing;
   }
 }
