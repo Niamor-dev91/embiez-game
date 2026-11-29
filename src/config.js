@@ -398,6 +398,22 @@ export const CONFIG = {
     pineColor: 0x2d5a2d,       // vert pin
   },
 
+  chapel: {                 // chapelle Sainte-Cécile des Ambiés (OSM way/143014203, près du port)
+    x: -49.7, z: -303.1,    // centre local (empreinte OSM ~12 x 14 m), à ~65 m du spawn
+    yaw: 2.35,              // façade (+z local) tournée vers le spawn / le port
+    w: 12, d: 14, wallH: 5.5,
+    colors: {
+      ocre: 0xd9b98a,       // murs ocre clair
+      pierre: 0xb8ab90,     // colonnes, encadrements, escalier, murets
+      tuile: 0x8a8378,      // toit de tuiles grises (ardoise)
+      bois: 0x4a3626,       // porte (2 vantaux ouverts)
+      boisClair: 0x8a6a4a,  // bancs
+      verre: 0x7a9ab8,      // oculi + fenêtres latérales
+      creme: 0xf2ead8,      // intérieur (sol, voûte, autel)
+      dorure: 0xd8b23a,     // croix
+    },
+  },
+
   tennis: {                  // terrains du Racket Club Île-des-Embiez (OSM sport=tennis)
     surface: 0xc26a45,       // dalle acrylique brique
     line: 0xf5f5f0,          // lignes blanches

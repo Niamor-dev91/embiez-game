@@ -6,6 +6,7 @@ import { Terrain } from './world/Terrain.js';
 import { Roads } from './world/Roads.js';
 import { Ground } from './world/Ground.js';
 import { Buildings } from './world/Buildings.js';
+import { Chapel } from './world/Chapel.js';
 import { Vegetation } from './world/Vegetation.js';
 import { TennisCourts } from './world/TennisCourts.js';
 import { Player } from './player/Player.js';
@@ -226,8 +227,16 @@ export class Game {
   initWorld() {
     this.sea = new Sea(this.scene);
     this.terrain = new Terrain(this.scene);
+    // Replat sous la chapelle Sainte-Cécile : sol aplati au niveau de sa porte
+    {
+      const ch = CONFIG.chapel;
+      const sinY = Math.sin(ch.yaw), cosY = Math.cos(ch.yaw);
+      const doorX = ch.x + (ch.d / 2) * sinY, doorZ = ch.z + (ch.d / 2) * cosY;
+      this.terrain.flattenRect(ch.x, ch.z, ch.w + 16, ch.d + 20, ch.yaw, this.terrain.heightAt(doorX, doorZ));
+    }
     this.roads = new Roads(this.scene, this.terrain);
     this.buildings = new Buildings(this.scene, this.terrain);
+    this.chapel = new Chapel(this.scene, this.terrain); // chapelle Sainte-Cécile (remplace le bâtiment OSM)
     this.vegetation = new Vegetation(this.scene, this.terrain);
     this.tennis = new TennisCourts(this.scene, this.terrain); // terrains du Racket Club
     this.balls = []; this.rally = 0; this.tennisNpc = null; // mini-jeu tennis
@@ -238,7 +247,7 @@ export class Game {
     // Pickups : boîtes de munitions + bouteilles de pastis sur la map
     this.pickups = new Pickups(this.scene, this.ground);
     // Colliders solides : bâtiments + troncs des pins
-    const colliders = [...this.buildings.colliders, ...this.vegetation.colliders, ...this.tennis.colliders]; // grillages des courts (avec porte)
+    const colliders = [...this.buildings.colliders, ...this.vegetation.colliders, ...this.tennis.colliders, ...this.chapel.colliders]; // chapelle + grillages des courts
     this.colliders = colliders; // réutilisé au restart (recréation des PNJ)
 
     // Boutique du port : grande maison avec une porte + PNJ vendeur

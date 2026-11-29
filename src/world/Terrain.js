@@ -178,6 +178,28 @@ export class Terrain {
     this.paintTexture.needsUpdate = true;
   }
 
+  // Aplatit le sol dans un rectangle orienté (ex. replat sous la chapelle Sainte-Cécile)
+  // et remet à jour le mesh du sol.
+  flattenRect(cx, cz, w, d, yaw, h) {
+    const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+    for (let r = 0; r < this.rows; r++) {
+      for (let c = 0; c < this.cols; c++) {
+        const x = -this.size / 2 + c * this.cellSize;
+        const z = -this.size / 2 + r * this.cellSize;
+        const dx = x - cx, dz = z - cz;
+        const lx = dx * cosY - dz * sinY;
+        const lz = dx * sinY + dz * cosY;
+        if (Math.abs(lx) <= w / 2 && Math.abs(lz) <= d / 2) this.heights[r * this.cols + c] = h;
+      }
+    }
+    const positions = this.mesh.geometry.attributes.position;
+    for (let i = 0; i < positions.count; i++) {
+      positions.setY(i, this.heightAt(positions.getX(i), positions.getZ(i)));
+    }
+    positions.needsUpdate = true;
+    this.mesh.geometry.computeVertexNormals();
+  }
+
   createMesh() {
     const c = CONFIG.terrain;
     const geometry = new THREE.PlaneGeometry(c.size, c.size, c.segments, c.segments);
