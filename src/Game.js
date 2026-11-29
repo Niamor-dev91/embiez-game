@@ -50,6 +50,8 @@ export class Game {
     this.lastHud = '';
     this.vehicle = null; // véhicule actif (car ou boat), null = à pied
     this.eHeld = false;  // détection de front montant pour la touche E
+    this.inChapel = false;    // joueur dans la chapelle Sainte-Cécile
+    this.wasInChapel = false; // pour détecter l'entrée (soin des PV)
     this.notice = '';    // message temporaire (pickup ramassé...)
     this.noticeTimer = 0;
     this.timeOfDay = 0.3; // 0..1, 0.25 = midi ; on démarre en journée
@@ -912,6 +914,16 @@ export class Game {
     for (const h of this.horses) h.update(delta); // chevaux dans le champ
     this.sea.update(delta);
     const onTennis = !this.vehicle && this.tennis.contains(this.player.group.position.x, this.player.group.position.z);
+    // Dans la chapelle Sainte-Cécile : mains nues, PV restaurés, personne ne tire sur le joueur
+    const inChapel = !this.vehicle && this.playerInChapel();
+    this.inChapel = inChapel;
+    this.player.inChapel = inChapel; // lu par Npc (policiers) et PoliceHelicopter
+    if (inChapel && !this.wasInChapel && this.player.alive) {
+      this.player.hp = CONFIG.combat.playerHp; // la chapelle remet les PV au max
+      this.notice = 'La chapelle Sainte-Cécile vous apaise : PV restaurés.';
+      this.noticeTimer = 3;
+    }
+    this.wasInChapel = inChapel;
     this.updateTennisBalls(delta); // mini-jeu tennis : balles en vol
     this.updateTennisNpc(delta); // PNJ tennis : oscille latéralement (±1 m, lent)
     if (this.vehicle) {
@@ -973,7 +985,7 @@ export class Game {
       // Tir du joueur (clic souris ou F) avec cooldown ; toucher un PNJ
       // alerte les policiers
       this.fireCooldown -= delta;
-      if (this.player.alive && !this.vehicle && (Input.mouseDown || Input.isDown('KeyF')) && this.fireCooldown <= 0) {
+      if (this.player.alive && !this.vehicle && !this.inChapel && (Input.mouseDown || Input.isDown('KeyF')) && this.fireCooldown <= 0) {
         if (onTennis) { // sur un court : la raquette envoie une balle de tennis
           this.fireCooldown = 0.5;
           this.launchTennisBall();
@@ -990,7 +1002,7 @@ export class Game {
           }
         }
       }
-      this.revolver.group.visible = !this.vehicle && !onTennis;
+      this.revolver.group.visible = !this.vehicle && !onTennis && !this.inChapel; // mains nues dans la chapelle
       this.racket.visible = !this.vehicle && onTennis; // raquette à la place du revolver sur les courts
       this.revolver.update(delta);
 
@@ -1174,6 +1186,17 @@ export class Game {
     const lz = dx * sinY + dz * cosY;
     // marge de 0,8 m : couvre le seuil de la porte et l'épaisseur des murs
     return Math.abs(lx) < h.w / 2 + 0.8 && Math.abs(lz) < h.d / 2 + 0.8; // marge 0,8 m (seuil de porte, épaisseur des murs)
+  }
+
+  // Joueur dans le rectangle de la chapelle (repère local, marge 0,8 m comme la maison)
+  playerInChapel() {
+    const c = CONFIG.chapel;
+    const dx = this.player.group.position.x - c.x;
+    const dz = this.player.group.position.z - c.z;
+    const cosY = Math.cos(c.yaw), sinY = Math.sin(c.yaw);
+    const lx = dx * cosY - dz * sinY;
+    const lz = dx * sinY + dz * cosY;
+    return Math.abs(lx) < c.w / 2 + 0.8 && Math.abs(lz) < c.d / 2 + 0.8;
   }
 
   updateHud() {

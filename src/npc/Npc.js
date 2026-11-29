@@ -248,7 +248,7 @@ export class Npc {
       } else {
         setWalkAnimation(this.humanoid, this.walkPhase, 0);
         this.fireTimer -= delta;
-        if (this.fireTimer <= 0) {
+        if (this.fireTimer <= 0 && !player.inChapel) { // la chapelle est un sanctuaire : on ne tire pas
           this.fireTimer = c.policeFireInterval;
           if (d < c.policeRange) {
             if (this.sound) this.sound.shoot(0.6, d); // coup de feu du policier

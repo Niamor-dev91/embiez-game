@@ -21,6 +21,7 @@ export class Player {
     this.swimming = false; // true quand on nage (eau profonde)
     this.walkPhase = 0;
     this.hp = CONFIG.combat.playerHp;
+    this.inChapel = false; // vrai quand le joueur est dans la chapelle (personne ne lui tire dessus)
     this.money = 0; // bourse en euros (gagnée via les missions, ex. livraison de pastis)
     this.armor = 0; // points de bouclier (gilet pare-balles boutique), prioritaires sur les PV
     this.alive = true;
@@ -79,6 +80,7 @@ export class Player {
   respawn() {
     const s = CONFIG.player.spawn;
     this.hp = CONFIG.combat.playerHp;
+    this.inChapel = false; // vrai quand le joueur est dans la chapelle (personne ne lui tire dessus)
     this.money = 0; // restart complet : la bourse repart à zéro
     this.armor = 0; // idem pour le bouclier
     this.alive = true;

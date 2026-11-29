@@ -287,7 +287,7 @@ export class PoliceHelicopter {
     this.rotor.rotation.y += delta * 28;
     // Rafales sur le joueur
     this.fireTimer -= delta;
-    if (this.fireTimer <= 0 && player.alive) {
+    if (this.fireTimer <= 0 && player.alive && !player.inChapel) { // la chapelle protège : l'hélico ne tire pas
       this.fireTimer = h.fireInterval;
       const dist = Math.hypot(p.x - this.pos.x, p.y + 1.2 - this.pos.y, p.z - this.pos.z);
       if (dist < h.range && this.hasLineOfSight(p)) {
