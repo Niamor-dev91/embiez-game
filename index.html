@@ -104,6 +104,33 @@
 
       /* Viseur au centre de l'écran */
       /* Bouton musique (bulle haut-parleur) en haut à droite : on/off musique */
+      #weapon-ui {
+        display: none;
+        position: fixed;
+        left: 50%;
+        bottom: 130px;
+        transform: translateX(-50%);
+        gap: 10px;
+        padding: 10px 14px;
+        background: rgba(10, 12, 18, 0.45);
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        border-radius: 12px;
+        z-index: 30;
+        font-size: 14px;
+      }
+      #weapon-ui.open { display: flex; }
+      #weapon-ui .wslot {
+        padding: 6px 12px;
+        border-radius: 8px;
+        color: #cfd6e4;
+        background: rgba(255, 255, 255, 0.06);
+        white-space: nowrap;
+      }
+      #weapon-ui .wslot.sel {
+        background: rgba(255, 200, 60, 0.35);
+        color: #fff;
+        outline: 1px solid rgba(255, 200, 60, 0.7);
+      }
       #btn-music {
         position: fixed;
         right: 16px;
@@ -216,6 +243,7 @@
     <canvas id="game-canvas"></canvas>
     <div id="hud"></div>
     <div id="crosshair"></div>
+    <div id="weapon-ui"></div>
     <div id="btn-music" title="Musique on/off">🔇</div>
     <div id="credits"><div><h1>🏝 EMBIEZ POC — FIN 🏝</h1>Un jeu GTA-like sur l'île des Embiez<br><br>Développé avec Mistral Vibe<br>Moteur : Three.js + Vite<br>Musique : Gymnopédie No.1 d'Erik Satie (domaine public)<br>enregistrement Robin Alciatore — Wikimedia Commons<br>Terrain : IGN RGE ALTI 5 m (D083)<br>Décor : OpenStreetMap (Overpass)<br><br>Merci d'avoir joué ! 🍾</div></div>
     <div id="gameover">GAME OVER</div>

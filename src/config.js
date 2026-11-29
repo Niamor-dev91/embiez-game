@@ -93,6 +93,12 @@ export const CONFIG = {
     vehicleYawLerp: 8,          // vitesse de rattrapage de l'axe du véhicule (1/s)
   },
   weapon: {
+    fist: {
+      range: 1,       // portée de la frappe à main nue (m)
+      damage: 1,      // dégâts par coup de poing
+      cooldown: 0.4,  // secondes entre deux frappes
+    },
+    slots: ['revolver', 'fist'], // armes du sélecteur (E maintenu + molette / D-pad)
     revolver: {
       ammo: 6,               // balles dans le chargeur (revolver façon XIII)
       maxReserve: 30,        // stock de balles max du joueur (réserve)

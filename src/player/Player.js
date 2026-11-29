@@ -68,6 +68,33 @@ export class Player {
     return hit ? hit.npc || hit.heli : null;
   }
 
+  // Frappe à main nue : hitscan très courte portée devant la caméra (1 m)
+  punch(npcs, camera, heli = null) {
+    const c = CONFIG.combat;
+    const f = CONFIG.weapon.fist;
+    const origin = camera.position;
+    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    const targets = npcs
+      .filter((n) => n.hp > 0)
+      .map((n) => ({
+        npc: n,
+        pos: { x: n.group.position.x, y: n.group.position.y + 1.0, z: n.group.position.z },
+      }));
+    if (heli && heli.hp > 0 && heli.state === 'active') {
+      targets.push({
+        heli,
+        pos: { x: heli.pos.x, y: heli.pos.y, z: heli.pos.z },
+        radius: CONFIG.policeHeli.targetRadius,
+      });
+    }
+    const hit = fireHitscan(origin, dir, targets, c.targetRadius, f.range);
+    if (hit) {
+      if (hit.npc) hit.npc.takeDamage(f.damage, this.group.position);
+      else if (hit.heli) hit.heli.takeDamage(f.damage);
+    }
+    return hit ? hit.npc || hit.heli : null;
+  }
+
   takeDamage(dmg) {
     if (!this.alive) return;
     // Le bouclier (gilet pare-balles) absorbe d'abord, en priorité sur les PV

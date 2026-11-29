@@ -52,6 +52,12 @@ export class Game {
     this.eHeld = false;  // détection de front montant pour la touche E
     this.inChapel = false;    // joueur dans la chapelle Sainte-Cécile
     this.wasInChapel = false; // pour détecter l'entrée (soin des PV)
+    this.weapon = 'revolver';     // arme courante ('revolver' | 'fist')
+    this.weaponUiOpen = false;    // sélecteur d'armes affiché
+    this.weaponUiSel = 0;         // index de l'arme surlignée dans le sélecteur
+    this.weaponUiTimer = 0;       // fermeture auto de l'UI
+    this.eHoldTime = 0;           // durée d'appui sur E
+    this.weaponUiEl = null;
     this.notice = '';    // message temporaire (pickup ramassé...)
     this.noticeTimer = 0;
     this.timeOfDay = 0.3; // 0..1, 0.25 = midi ; on démarre en journée
@@ -442,6 +448,8 @@ export class Game {
     if (this.vehicle) this.exitVehicle();
     this.player.respawn();   // retour au spawn, PV max
     this.revolver.reset();   // chargeur plein + stock de balles max
+    this.weapon = 'revolver';  // arme de départ
+    this.closeWeaponUi(false);
     this.wanted = false;
     this.wantedTimer = 0; // recherche levée au restart
     this.heli.despawn();
@@ -989,6 +997,14 @@ export class Game {
         if (onTennis) { // sur un court : la raquette envoie une balle de tennis
           this.fireCooldown = 0.5;
           this.launchTennisBall();
+        } else if (this.weapon === 'fist') { // frappe à main nue, portée 1 m
+          this.fireCooldown = CONFIG.weapon.fist.cooldown;
+          const target = this.player.punch(this.npcs, this.camera, this.heli);
+          if (target && !target.isHelicopter) {
+            for (const n of this.npcs) if (n.isPolice) n.alerted = true;
+            this.wanted = true;
+            this.wantedTimer = CONFIG.combat.wantedDuration;
+          }
         } else if (this.revolver.tryShoot()) { // consomme une balle (6 max), rechargement auto si vide
           this.sound.shoot(); // coup de feu du joueur
           this.fireCooldown = CONFIG.weapon.revolver.cooldown;
@@ -1002,7 +1018,7 @@ export class Game {
           }
         }
       }
-      this.revolver.group.visible = !this.vehicle && !onTennis && !this.inChapel; // mains nues dans la chapelle
+      this.revolver.group.visible = !this.vehicle && !onTennis && !this.inChapel && this.weapon === 'revolver';
       this.racket.visible = !this.vehicle && onTennis; // raquette à la place du revolver sur les courts
       this.revolver.update(delta);
 
@@ -1016,51 +1032,47 @@ export class Game {
       // R au KO : repartir du début (monde remis à zéro)
       if (!this.player.alive && Input.isDown('KeyR')) this.restart();
 
-      // Entrer/sortir d'un véhicule (E, front montant) : le plus proche
+      // E : tap court = interagir / sortir du véhicule ; E maintenu = sélecteur d'armes
       const eDown = Input.isDown('KeyE');
       if (eDown && !this.eHeld) {
-        if (!this.vehicle) {
-          // Priorité à la boutique : E près du vendeur = acheter le gilet
-          const kp = this.shop ? this.shop.keeper.group.position : null;
-          const pd = kp ? Math.hypot(
-            this.player.group.position.x - kp.x,
-            this.player.group.position.z - kp.z
-          ) : Infinity;
-          if (pd < CONFIG.shop.interactDistance) {
-            this.buyArmor();
-          } else {
-            // Maison achetable : E près de l'icône = acheter ; près du voisin = parler
-            let handled = false;
-            if (this.house) {
-              const ip = this.house.icon.position;
-              const idd = Math.hypot(this.player.group.position.x - ip.x, this.player.group.position.z - ip.z);
-              const np = this.house.neighbor.group.position;
-              const ndd = Math.hypot(this.player.group.position.x - np.x, this.player.group.position.z - np.z);
-              if (idd < CONFIG.house.interactDistance) { this.buyHouse(); handled = true; }
-              else if (ndd < CONFIG.house.interactDistance) {
-                this.notice = CONFIG.house.neighborText;
-                this.noticeTimer = 6;
-                handled = true;
-              }
-            }
-            if (!handled) {
-              let best = null;
-              let bd = Infinity;
-              for (const v of this.vehicles) {
-                const d = Math.hypot(
-                  this.player.group.position.x - v.pos.x,
-                  this.player.group.position.z - v.pos.z
-                );
-                if (d < bd) { bd = d; best = v; }
-              }
-              if (best && bd < this.vehicleInteractDistance(best)) this.enterVehicle(best);
-            }
-          }
+        this.eHoldTime = 0;
+        if (this.weaponUiOpen) this.moveWeaponSel(1); // tap E pendant le sélecteur = arme suivante (tactile)
+      }
+      if (eDown) {
+        this.eHoldTime += delta;
+        if (!this.weaponUiOpen && this.player.alive && !this.vehicle && this.eHoldTime > 0.3) this.openWeaponUi();
+      }
+      if (!eDown && this.eHeld) { // front descendant de E
+        if (this.weaponUiOpen) {
+          if (this.eHoldTime >= 0.3) this.closeWeaponUi(true); // appui long relâché : on valide l'arme choisie
+          else this.weaponUiTimer = 1.5; // tap court pendant le sélecteur : on continue de cycler
+        } else if (!this.vehicle) {
+          this.interact();
         } else {
           this.exitVehicle();
         }
       }
       this.eHeld = eDown;
+
+      // Molette souris + croix directionnelle (manette) : défilent les armes
+      const wheel = Input.wheel;
+      if (wheel !== 0 && this.player.alive && !this.vehicle) {
+        if (!this.weaponUiOpen) this.openWeaponUi();
+        this.moveWeaponSel(wheel > 0 ? 1 : -1);
+      }
+      for (const [pcode, pdir] of [['DPadLeft', -1], ['DPadUp', -1], ['DPadRight', 1], ['DPadDown', 1]]) {
+        const pdown = Input.isDown(pcode);
+        if (pdown && !this['pad' + pcode] && this.player.alive && !this.vehicle) {
+          if (!this.weaponUiOpen) this.openWeaponUi();
+          this.moveWeaponSel(pdir);
+        }
+        this['pad' + pcode] = pdown;
+      }
+      if (this.weaponUiOpen) {
+        this.weaponUiTimer -= delta;
+        if (this.weaponUiTimer <= 0 && !eDown) this.closeWeaponUi(true); // l'UI se referme toute seule
+      }
+
 
       if (this.vehicle) {
         this.vehicle.update(delta, this.player.alive); // joueur KO = on ne conduit plus
@@ -1188,6 +1200,69 @@ export class Game {
     return Math.abs(lx) < h.w / 2 + 0.8 && Math.abs(lz) < h.d / 2 + 0.8; // marge 0,8 m (seuil de porte, épaisseur des murs)
   }
 
+  // Interaction E (tap court) : boutique, maison achetable, véhicule le plus proche
+  interact() {
+    if (this.vehicle) return;
+    // Priorité à la boutique : E près du vendeur = acheter le gilet
+    const kp = this.shop ? this.shop.keeper.group.position : null;
+    const pd = kp ? Math.hypot(this.player.group.position.x - kp.x, this.player.group.position.z - kp.z) : Infinity;
+    if (pd < CONFIG.shop.interactDistance) {
+      this.buyArmor();
+      return;
+    }
+    // Maison achetable : E près de l'icône = acheter ; près du voisin = parler
+    if (this.house) {
+      const ip = this.house.icon.position;
+      const idd = Math.hypot(this.player.group.position.x - ip.x, this.player.group.position.z - ip.z);
+      const np = this.house.neighbor.group.position;
+      const ndd = Math.hypot(this.player.group.position.x - np.x, this.player.group.position.z - np.z);
+      if (idd < CONFIG.house.interactDistance) { this.buyHouse(); return; }
+      if (ndd < CONFIG.house.interactDistance) {
+        this.notice = CONFIG.house.neighborText;
+        this.noticeTimer = 6;
+        return;
+      }
+    }
+    // Véhicule le plus proche, s'il est assez proche
+    let best = null, bd = Infinity;
+    for (const v of this.vehicles) {
+      const d = Math.hypot(this.player.group.position.x - v.pos.x, this.player.group.position.z - v.pos.z);
+      if (d < bd) { bd = d; best = v; }
+    }
+    if (best && bd < this.vehicleInteractDistance(best)) this.enterVehicle(best);
+  }
+
+  // --- Sélecteur d'armes (E maintenu + molette / D-pad / tap E tactile) ---
+  weaponSlots() { return CONFIG.weapon.slots; }
+  weaponLabel(w) { return { fist: '✊ Mains nues', revolver: '🔫 Revolver' }[w] || w; }
+  openWeaponUi() {
+    this.weaponUiOpen = true;
+    this.weaponUiSel = Math.max(0, this.weaponSlots().indexOf(this.weapon));
+    this.weaponUiTimer = 1.5;
+    this.renderWeaponUi();
+  }
+  moveWeaponSel(dir) {
+    const n = this.weaponSlots().length;
+    this.weaponUiSel = (this.weaponUiSel + dir + n) % n;
+    this.weaponUiTimer = 1.5;
+    this.renderWeaponUi();
+  }
+  closeWeaponUi(equip) {
+    if (equip) this.weapon = this.weaponSlots()[this.weaponUiSel] || 'revolver';
+    this.weaponUiOpen = false;
+    this.weaponUiTimer = 0;
+    this.renderWeaponUi();
+  }
+  renderWeaponUi() {
+    if (!this.weaponUiEl) this.weaponUiEl = document.getElementById('weapon-ui');
+    const el = this.weaponUiEl;
+    if (!el) return;
+    if (!this.weaponUiOpen) { el.classList.remove('open'); return; }
+    el.classList.add('open');
+    el.innerHTML = this.weaponSlots().map((w, i) =>
+      '<span class="wslot' + (i === this.weaponUiSel ? ' sel' : '') + '">' + this.weaponLabel(w) + '</span>').join('');
+  }
+
   // Joueur dans le rectangle de la chapelle (repère local, marge 0,8 m comme la maison)
   playerInChapel() {
     const c = CONFIG.chapel;
@@ -1209,11 +1284,13 @@ export class Game {
         ? 'KO ! Touche le bouton R pour réapparaître'
         : 'KO ! Appuie sur R pour réapparaître';
     } else {
-      const ammoTxt = this.revolver.isReloading
+      const ammoTxt = this.weapon === 'fist'
+        ? '✊ Mains nues'
+        : (this.revolver.isReloading
         ? 'RECHARGEMENT…'
         : 'Revolver : ' + this.revolver.ammo + '/' + this.revolver.maxAmmo
           + ' | stock ' + this.revolver.reserve + '/' + this.revolver.maxReserve
-          + (this.revolver.ammo === 0 && this.revolver.reserve === 0 ? ' VIDE !' : '');
+          + (this.revolver.ammo === 0 && this.revolver.reserve === 0 ? ' VIDE !' : ''));
       txt = 'PV : ' + this.player.hp + '/' + CONFIG.combat.playerHp
         + (this.player.armor > 0 ? ' 🛡' + this.player.armor : '')
         + '   |   💰 ' + this.player.money + ' €   |   ' + ammoTxt + '   |   clic ou F = tirer';

@@ -11,6 +11,7 @@
 
 const keys = {};
 let mouseDown = false;
+let wheelAcc = 0; // deltaY de la molette, accumulé entre deux lectures
 let pad = null; // première manette connectée, relue à chaque frame
 
 // À appeler à chaque frame (Game.loop) : lit les manettes connectées
@@ -42,10 +43,17 @@ export const Input = {
         case 'KeyE': return !!(b[2] && b[2].pressed);       // X = interagir
         case 'KeyR': return !!(b[8] && b[8].pressed);       // View = respawn
         case 'KeyF': return !!(b[5] && b[5].pressed);       // RB = tirer
+        case 'DPadUp': return !!(b[12] && b[12].pressed);    // croix directionnelle haut
+        case 'DPadDown': return !!(b[13] && b[13].pressed);  // bas
+        case 'DPadLeft': return !!(b[14] && b[14].pressed);  // gauche
+        case 'DPadRight': return !!(b[15] && b[15].pressed); // droite
       }
     }
     return false;
   },
+  // Molette souris : deltaY accumulé, remis à zéro à la lecture
+  get wheel() { const w = wheelAcc; wheelAcc = 0; return w; },
+
   get mouseDown() {
     if (mouseDown) return true;
     if (pad) {
@@ -69,3 +77,4 @@ window.addEventListener('keydown', (e) => { keys[e.code] = true; });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 window.addEventListener('mousedown', () => { mouseDown = true; });
 window.addEventListener('mouseup', () => { mouseDown = false; });
+window.addEventListener('wheel', (e) => { wheelAcc += e.deltaY; }, { passive: true });
