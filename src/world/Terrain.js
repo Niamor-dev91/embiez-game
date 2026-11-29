@@ -180,7 +180,7 @@ export class Terrain {
 
   // Aplatit le sol dans un rectangle orienté (ex. replat sous la chapelle Sainte-Cécile)
   // et remet à jour le mesh du sol.
-  flattenRect(cx, cz, w, d, yaw, h) {
+  flattenRect(cx, cz, w, d, yaw, h, onlyLower = false) {
     const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
     for (let r = 0; r < this.rows; r++) {
       for (let c = 0; c < this.cols; c++) {
@@ -189,7 +189,10 @@ export class Terrain {
         const dx = x - cx, dz = z - cz;
         const lx = dx * cosY - dz * sinY;
         const lz = dx * sinY + dz * cosY;
-        if (Math.abs(lx) <= w / 2 && Math.abs(lz) <= d / 2) this.heights[r * this.cols + c] = h;
+        if (Math.abs(lx) <= w / 2 && Math.abs(lz) <= d / 2) {
+          const i = r * this.cols + c;
+          this.heights[i] = onlyLower ? Math.min(this.heights[i], h) : h; // onlyLower : on ne baisse jamais (anneau de raccord)
+        }
       }
     }
     const positions = this.mesh.geometry.attributes.position;
