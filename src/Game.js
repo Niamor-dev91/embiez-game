@@ -1195,13 +1195,8 @@ export class Game {
     const S = this.minimap.width;
     const size = this.terrain.size;
     ctx.clearRect(0, 0, S, S);
-    // le canvas de peinture a le SUD en haut (flipY de la texture Three) : on le retourne
-    // pour que la mini-carte ait le nord en haut, l'est à droite
-    ctx.save();
-    ctx.translate(0, S);
-    ctx.scale(1, -1);
+    // ligne 0 du canvas de peinture = nord (z=-size/2) : on dessine tel quel, nord en haut
     ctx.drawImage(this.terrain.paintCanvas, 0, 0, S, S);
-    ctx.restore();
     // masque EAU en bleu (la peinture du sol colore le fond marin en sable) : mis en cache une fois
     if (!this.minimapWater) {
       const wc = document.createElement('canvas');

@@ -76,9 +76,15 @@ export class Roads {
   }
 
   createRoads() {
-    // Plus aucune route peinte au sol : le terrain reste en texture neutre (herbe/sable).
-    // Les polylignes de osmData.roads restent utilisées pour les déplacements (PNJ, voitures).
-    return;
+    // Seules les routes bitume (kind 'asphalt', paint:true, OSM surface=asphalt) sont peintes en gris.
+    // Le reste (chemins/sentiers, paint:false) reste en texture neutre ; les polylignes servent
+    // toujours aux déplacements des PNJ et des voitures.
+    const p = CONFIG.props;
+    for (const road of osmData.roads) {
+      if (road.paint !== true) continue;
+      const width = road.width ?? p.roadWidth[road.kind] ?? 3;
+      this.terrain.paintStroke(road.points, width, p.roadColor);
+    }
   }
 
   createPiers() {

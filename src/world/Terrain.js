@@ -129,10 +129,12 @@ export class Terrain {
 
   // Monde -> pixel dans le canvas de peinture
   worldToPaint(x, z) {
+    // CanvasTexture a flipY=true : la ligne 0 du canvas s'affiche en v=1, soit au NORD (z=-size/2).
+    // -> PAS de flip ici : row = (z + size/2)/size * res
     const res = this.paintCanvas.width;
     return [
       ((x + this.size / 2) / this.size) * res,
-      res - ((z + this.size / 2) / this.size) * res, // flipY de la texture
+      ((z + this.size / 2) / this.size) * res,
     ];
   }
 
@@ -141,7 +143,7 @@ export class Terrain {
     const res = this.paintCanvas.width;
     return [
       (px / res) * this.size - this.size / 2,
-      (1 - py / res) * this.size - this.size / 2,
+      (py / res) * this.size - this.size / 2,
     ];
   }
 
