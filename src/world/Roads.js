@@ -80,10 +80,70 @@ export class Roads {
     // Le reste (chemins/sentiers, paint:false) reste en texture neutre ; les polylignes servent
     // toujours aux déplacements des PNJ et des voitures.
     const p = CONFIG.props;
+    // Buffers du marquage routier (un seul mesh pour toutes les routes)
+    const mPos = [], mCol = [], mIdx = [];
     for (const road of osmData.roads) {
       if (road.paint !== true) continue;
       const width = road.width ?? p.roadWidth[road.kind] ?? 3;
       this.terrain.paintStroke(road.points, width, p.roadColor);
+      if (p.roadMarking.on) this.paintMarkings(road.points, width, mPos, mCol, mIdx);
+    }
+    this.buildMesh(mPos, mCol, mIdx);
+  }
+
+  // Marquage routier : rubans 3D fins posés sur le terrain (nets, indépendants
+  // de la résolution de texture) — 2 lignes de bord continues + axe pointillé
+  paintMarkings(points, width, positions, colors, indices) {
+    const m = CONFIG.props.roadMarking;
+    const inset = Math.max(0.2, width / 2 - m.edgeInset); // distance axe -> ligne de bord
+
+    // Ré-échantillonne la polyligne tous les `step` mètres (avec distance cumulée)
+    const step = 1;
+    const samples = [[...points[0]]];
+    const dists = [0];
+    let carry = 0;
+    for (let i = 1; i < points.length; i++) {
+      const [ax, az] = points[i - 1];
+      const [bx, bz] = points[i];
+      const seg = Math.hypot(bx - ax, bz - az);
+      if (seg < 1e-6) continue;
+      let d = step - carry;
+      while (d < seg) {
+        const t = d / seg;
+        samples.push([ax + (bx - ax) * t, az + (bz - az) * t]);
+        dists.push(dists[dists.length - 1] + step);
+        d += step;
+      }
+      carry = (carry + seg) % step;
+    }
+
+    // Normale locale à chaque échantillon (pour décaler vers les bords)
+    const normalAt = (i) => {
+      const a = samples[Math.max(0, i - 1)];
+      const b = samples[Math.min(samples.length - 1, i + 1)];
+      const dx = b[0] - a[0], dz = b[1] - a[1];
+      const l = Math.hypot(dx, dz) || 1;
+      return [-dz / l, dx / l];
+    };
+    // Hauteur : posé sur le terrain (lift anti z-fighting)
+    const y = (x, z) => this.terrain.heightAt(x, z) + m.lift;
+    const color = new THREE.Color(m.color);
+    // Ruban entre deux échantillons, décalé du côté `side`
+    const ribbon = (i, side, w) => {
+      const [nx0, nz0] = normalAt(i - 1), [nx1, nz1] = normalAt(i);
+      const p0 = [samples[i - 1][0] + nx0 * inset * side, samples[i - 1][1] + nz0 * inset * side];
+      const p1 = [samples[i][0] + nx1 * inset * side, samples[i][1] + nz1 * inset * side];
+      this.addSegment(positions, colors, indices, p0, p1, w, color,
+        y(p0[0], p0[1]), y(p1[0], p1[1]));
+    };
+
+    // Lignes de bord continues (2 rubans)
+    for (let i = 1; i < samples.length; i++) { ribbon(i, 1, m.edgeWidth); ribbon(i, -1, m.edgeWidth); }
+
+    // Axe central pointillé : on enchaîne les rubans en phase "tiret"
+    for (let i = 1; i < samples.length; i++) {
+      const inDash = (dists[i - 1] % (m.dashLen + m.gapLen)) < m.dashLen;
+      if (inDash) ribbon(i, 0, m.dashWidth);
     }
   }
 

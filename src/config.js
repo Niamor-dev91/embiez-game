@@ -348,6 +348,22 @@ export const CONFIG = {
     },
   },
 
+  // --- Cixi : personnage féminin (style "Cixi de Troy") qui se promène sur
+  // le quai du port, près du spawn du joueur ---
+  portGirl: {
+    home: { x: -3, z: -349 }, // quai du port, près du spawn
+    wanderRadius: 22,         // rayon de promenade autour du home (m)
+    speed: 1.7,               // vitesse de marche (m/s)
+    pauseMin: 1.2,            // pause entre deux cibles (s)
+    pauseMax: 4,
+    radius: 0.35,             // rayon de collision
+    skin: 0xc98548,           // peau hâlée
+    hair: 0x16110d,           // cheveux noirs
+    red: 0xc02830,            // bandeau / foulard / jupe
+    redDark: 0x902020,        // noeuds, volants
+    gold: 0xd8a828,           // bijoux dorés
+  },
+
   // --- Cycle jour/nuit : 12 min de soleil + 12 min de lune ---
   dayNight: {
     dayMinutes: 12,
@@ -389,6 +405,18 @@ export const CONFIG = {
   props: {
     roadWidth: { asphalt: 4.5, secondary: 6, residential: 5, unclassified: 5, service: 3.5, pedestrian: 4, footway: 1.8, path: 1.8, steps: 1.8 },
     roadColor: 0x4a4a4a,       // routes goudronnées
+    // Marquage des routes bitumées : rubans 3D fins posés sur le terrain
+    // (lignes de bord continues + axe pointillé), épaisseurs en mètres
+    roadMarking: {
+      on: true,
+      color: 0xf2efe6,   // blanc cassé
+      edgeInset: 0.35,   // marge entre le bord de la chaussée et la ligne de bord (m)
+      edgeWidth: 0.15,   // épaisseur des lignes de bord (m)
+      dashWidth: 0.18,   // épaisseur des tirets de l'axe (m)
+      dashLen: 3,        // longueur d'un tiret (m)
+      gapLen: 3,         // espace entre tirets (m)
+      lift: 0.08,        // hauteur au-dessus du sol (anti z-fighting)
+    },
     pathColor: 0x9a8f7a,       // petites allées
     pierColor: 0x8a6a4a,       // pontons en bois
     pierWidth: 3,
