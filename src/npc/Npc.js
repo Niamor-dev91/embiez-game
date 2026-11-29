@@ -60,12 +60,12 @@ export function pickRoads(count, minSpacing = 30, minLength = 50) {
 
 // Point de route le plus proche de (x, z), avec l'orientation du segment :
 // sert à garer la voiturette près du spawn.
-export function nearestRoadPoint(x, z) {
+export function nearestRoadPoint(x, z, kinds = PATH_KINDS) {
   let best = null;
   let bd = Infinity;
   let byaw = 0;
   for (const r of osmData.roads) {
-    if (!PATH_KINDS.includes(r.kind)) continue;
+    if (!kinds.includes(r.kind)) continue;
     for (let i = 0; i < r.points.length - 1; i++) {
       const [ax, az] = r.points[i];
       const [bx, bz] = r.points[i + 1];
@@ -84,7 +84,7 @@ export function nearestRoadPoint(x, z) {
       }
     }
   }
-  return { x: best.x, z: best.z, yaw: byaw };
+  return best ? { x: best.x, z: best.z, yaw: byaw } : null;
 }
 
 // Chemins les plus proches du centre de l'île (le village), hors `taken` :

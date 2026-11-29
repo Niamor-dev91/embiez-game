@@ -43,6 +43,9 @@ export class Game {
     this.hud = document.getElementById('hud');
     this.gameOverEl = document.getElementById('gameover'); // overlay "GAME OVER" au KO
     this.compassNeedle = document.getElementById('compass-needle'); // boussole bas droite
+    this.minimap = document.getElementById('minimap'); // mini-carte bas gauche
+    this.minimapCtx = this.minimap ? this.minimap.getContext('2d') : null;
+    this.minimapTick = 0;
     this.compassCap = document.getElementById('compass-cap');
     this.creditsEl = document.getElementById('credits'); // crédits de fin (dans la maison achetée)
     this.sound = new Sound(); // sons procéduraux (WebAudio)
@@ -309,7 +312,7 @@ export class Game {
     // Voiturette électrique garée sur la route la plus proche du spawn,
     // décalée de 6 m le long de la route pour ne pas être sur le joueur
     const s = CONFIG.player.spawn;
-    const park = nearestRoadPoint(s.x, s.z);
+    const park = nearestRoadPoint(s.x, s.z, ['asphalt']) || nearestRoadPoint(s.x, s.z); // voiture garée sur une route bitume IGN
     park.x += Math.sin(park.yaw) * 6;
     park.z += Math.cos(park.yaw) * 6;
     this.car = new Car(this.scene, this.ground, colliders, park);
@@ -1183,6 +1186,58 @@ export class Game {
 
   // Boussole en bas à droite : cap de la caméra active (0° = Nord, 90° = Est).
   // Repère monde : x = est, z = -nord ; yaw caméra 0 regarde -Z = Nord.
+  // Mini-carte bas gauche : l'île vue du dessus (texture peinture du terrain, nord en haut)
+  // + flèche du joueur à sa position, orientée selon la caméra.
+  updateMinimap() {
+    if (!this.minimapCtx || !this.terrain.paintCanvas) return;
+    if (++this.minimapTick % 6 !== 0) return; // ~10 fois par seconde
+    const ctx = this.minimapCtx;
+    const S = this.minimap.width;
+    const size = this.terrain.size;
+    ctx.clearRect(0, 0, S, S);
+    // le canvas de peinture a le SUD en haut (flipY de la texture Three) : on le retourne
+    // pour que la mini-carte ait le nord en haut, l'est à droite
+    ctx.save();
+    ctx.translate(0, S);
+    ctx.scale(1, -1);
+    ctx.drawImage(this.terrain.paintCanvas, 0, 0, S, S);
+    ctx.restore();
+    // masque EAU en bleu (la peinture du sol colore le fond marin en sable) : mis en cache une fois
+    if (!this.minimapWater) {
+      const wc = document.createElement('canvas');
+      wc.width = wc.height = S;
+      const wctx = wc.getContext('2d');
+      const img = wctx.createImageData(S, S);
+      const sea = new THREE.Color(CONFIG.sea.color);
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+        const wx = (x / S) * size - size / 2;
+        const wz = (y / S) * size - size / 2; // mini-carte : nord (-z) en haut
+        if (this.terrain.heightAt(wx, wz) < 0) {
+          const k = (y * S + x) * 4;
+          img.data[k] = sea.r * 255; img.data[k + 1] = sea.g * 255; img.data[k + 2] = sea.b * 255; img.data[k + 3] = 235;
+        }
+      }
+      wctx.putImageData(img, 0, 0);
+      this.minimapWater = wc;
+    }
+    ctx.drawImage(this.minimapWater, 0, 0);
+    const p = this.player.group.position;
+    const px = ((p.x + size / 2) / size) * S;
+    const py = ((p.z + size / 2) / size) * S; // nord (-z) en haut
+    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
+    const ang = Math.atan2(dir.x, -dir.z); // 0 = nord (haut), croissant vers l'est (droite)
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(ang);
+    ctx.fillStyle = '#ff4a2a';
+    ctx.strokeStyle = '#101018';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -7); ctx.lineTo(5, 6); ctx.lineTo(0, 3); ctx.lineTo(-5, 6); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
   updateCompass() {
     if (!this.compassNeedle) return;
     const yaw = this.mode === 'debug' ? this.debugCamera.yaw : this.playerCamera.yaw;
@@ -1286,6 +1341,7 @@ export class Game {
 
   updateHud() {
     this.updateCompass(); // la boussole tourne même si le texte HUD ne change pas
+    this.updateMinimap(); // mini-carte bas gauche
     let txt;
     if (this.touch && this.touch.setRespawnVisible) this.touch.setRespawnVisible(!this.player.alive);
     if (this.gameOverEl) this.gameOverEl.style.display = this.player.alive ? 'none' : 'flex'; // overlay GAME OVER

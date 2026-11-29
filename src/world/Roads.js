@@ -76,14 +76,9 @@ export class Roads {
   }
 
   createRoads() {
-    const p = CONFIG.props;
-    for (const road of osmData.roads) {
-      const width = p.roadWidth[road.kind] ?? 3;
-      // Les petites allées en clair, les routes goudronnées en gris
-      const colorHex = ['footway', 'path', 'steps', 'pedestrian'].includes(road.kind) && !road.area
-        ? p.pathColor : p.roadColor;
-      this.terrain.paintStroke(road.points, width, colorHex);
-    }
+    // Plus aucune route peinte au sol : le terrain reste en texture neutre (herbe/sable).
+    // Les polylignes de osmData.roads restent utilisées pour les déplacements (PNJ, voitures).
+    return;
   }
 
   createPiers() {

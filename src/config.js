@@ -121,7 +121,7 @@ export const CONFIG = {
     count: 2,                // nombre de voitures en circulation
     speed: 9,                // vitesse (m/s)
     minRoadLength: 100,      // seules les grosses routes de l'île (m)
-    kinds: ['primary', 'secondary', 'unclassified', 'residential', 'service'],
+    kinds: ['asphalt'], // routes bitume IGN BD TOPO (kind 'asphalt', paint:true)
     colors: [0xd84a2a, 0x2a6ad8], // rouge vif, bleu vif (style toon)
   },
 

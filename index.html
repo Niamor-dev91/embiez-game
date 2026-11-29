@@ -61,6 +61,19 @@
       }
 
       /* Boussole en bas à droite : cercle N/E/S/O + aiguille rouge = cap caméra */
+      #minimap {
+        position: fixed;
+        left: 20px;
+        bottom: 20px;
+        width: 180px;
+        height: 180px;
+        border-radius: 50%;
+        border: 3px solid rgba(255, 255, 255, 0.55);
+        box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35);
+        pointer-events: none;
+        z-index: 5;
+        background: rgba(10, 12, 18, 0.35);
+      }
       #compass {
         position: fixed;
         right: 20px;
@@ -247,6 +260,7 @@
     <div id="btn-music" title="Musique on/off">🔇</div>
     <div id="credits"><div><h1>🏝 EMBIEZ POC — FIN 🏝</h1>Un jeu GTA-like sur l'île des Embiez<br><br>Développé avec Mistral Vibe<br>Moteur : Three.js + Vite<br>Musique : Gymnopédie No.1 d'Erik Satie (domaine public)<br>enregistrement Robin Alciatore — Wikimedia Commons<br>Terrain : IGN RGE ALTI 5 m (D083)<br>Décor : OpenStreetMap (Overpass)<br><br>Merci d'avoir joué ! 🍾</div></div>
     <div id="gameover">GAME OVER</div>
+    <canvas id="minimap" width="220" height="220"></canvas>
     <div id="compass">
       <div id="compass-rose">
         <span style="left:50%;top:8px">N</span>
