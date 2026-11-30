@@ -348,22 +348,6 @@ export const CONFIG = {
     },
   },
 
-  // --- Cixi : personnage féminin (style "Cixi de Troy") qui se promène sur
-  // le quai du port, près du spawn du joueur ---
-  portGirl: {
-    home: { x: -3, z: -349 }, // quai du port, près du spawn
-    wanderRadius: 22,         // rayon de promenade autour du home (m)
-    speed: 1.7,               // vitesse de marche (m/s)
-    pauseMin: 1.2,            // pause entre deux cibles (s)
-    pauseMax: 4,
-    radius: 0.35,             // rayon de collision
-    skin: 0xc98548,           // peau hâlée
-    hair: 0x16110d,           // cheveux noirs
-    red: 0xc02830,            // bandeau / foulard / jupe
-    redDark: 0x902020,        // noeuds, volants
-    gold: 0xd8a828,           // bijoux dorés
-  },
-
   // --- Cycle jour/nuit : 12 min de soleil + 12 min de lune ---
   dayNight: {
     dayMinutes: 12,
