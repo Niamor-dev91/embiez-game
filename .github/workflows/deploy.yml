@@ -1,6 +1,9 @@
 # Déploiement automatique sur GitHub Pages à chaque push sur main.
 # Le jeu est 100% statique (Three.js côté client) : on build le dossier dist/
 # et on le publie via les actions officielles GitHub Pages.
+#
+# Un job "quality" tourne d'abord : si un contrôle échoue, le déploiement
+# est annulé (la page en ligne reste sur la dernière version validée).
 name: Déploie sur GitHub Pages
 
 on:
@@ -18,7 +21,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # ── Contrôles qualité bloquants ──────────────────────────────────────────
+  quality:
+    runs-on: ubuntu-latest
+    outputs:
+      dist-ok: ${{ steps.check.outputs.result }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: node scripts/check-quality.mjs
+      - run: npm run build
+      - id: check
+        run: node scripts/check-quality.mjs
+
+  # ── Build + déploiement (uniquement si quality passe) ────────────────────
   build:
+    needs: quality
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

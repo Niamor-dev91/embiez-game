@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "check": "node scripts/check-quality.mjs",
+    "check:full": "node scripts/check-quality.mjs && npm run build && node scripts/check-quality.mjs"
   },
   "devDependencies": {
     "vite": "^8.3.6"

@@ -1,0 +1,47 @@
+# Contrôles qualité bloquants sur chaque PR et chaque push.
+# Si ce workflow échoue, la PR ne peut pas être mergée (branche protégée)
+# et le déploiement GitHub Pages ne se lance pas (voir deploy.yml).
+name: Contrôle qualité
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      # 1. Syntaxe + structure + patterns suspects (script maison, zéro dépendance)
+      - run: node scripts/check-quality.mjs
+
+      # 2. Le build Vite doit réussir (valide aussi la résolution des imports)
+      - run: npm run build
+
+      # 3. Vérifie la taille du bundle après build
+      - run: node scripts/check-quality.mjs
+
+      # 4. Upload du rapport de taille en artifact (utile pour suivre l'évolution)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bundle-size-report
+          path: dist/
+          retention-days: 7
