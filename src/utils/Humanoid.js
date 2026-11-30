@@ -86,7 +86,12 @@ export function createHumanoid(colors, variant = -1) {
 
 // Animation de marche : swing = 1 quand on bouge, 0 à l'arrêt.
 // Synchronise aussi les shells (outline) avec les membres.
+// Humanoïde GLB (h.mixer) : on joue le clip walk/idle du modèle.
 export function setWalkAnimation(h, phase, swing) {
+  if (h.mixer) {
+    h.setMotion(swing > 0.5 ? 'walk' : 'idle');
+    return;
+  }
   h.legL.rotation.x = Math.sin(phase) * 0.6 * swing;
   h.legR.rotation.x = -Math.sin(phase) * 0.6 * swing;
   h.armL.rotation.x = -Math.sin(phase) * 0.5 * swing;

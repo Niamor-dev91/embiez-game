@@ -1,5 +1,6 @@
 import { CONFIG } from '../config.js';
 import { createHumanoid, setWalkAnimation, addGun } from '../utils/Humanoid.js';
+import { createGltfPnj, PNJ_MODELS, hasModels } from './GltfModels.js';
 import { resolveCollisions, resolveCircleVsCircle } from '../utils/Collisions.js';
 import { mulberry32 } from '../utils/random.js';
 import osmData from '../world/data/embiez-osm.js';
@@ -171,11 +172,22 @@ export class Npc {
     this.dir = rand() < 0.5 ? 1 : -1;
     if (this.dir === -1 && this.segIndex === 0) this.segIndex = 1; // éviter points[-1]
 
-    // Policier = look bleu foncé distinct ; civil = une des 3 variations
-    // (seed % 3, la n°2 est une femme) façon XIII
-    this.humanoid = isPolice
+    // Design par défaut : l'ancien humanoïde procédural (style XIII).
+    // Seuls les 18 premiers civils (seed 0..17) utilisent les modèles GLB
+    // Kenney Blocky Characters (texture-a..r) ; policiers et PNJ spéciaux
+    // (vendeur, voisin, client mission, tennis) restent en procédural.
+    // Si les GLB n'ont pas pu être chargés : fallback procédural pour tous.
+    let glb = null;
+    if (!isPolice && seed >= 0 && seed < PNJ_MODELS.length && hasModels()) {
+      try {
+        glb = createGltfPnj(PNJ_MODELS[seed % PNJ_MODELS.length]);
+      } catch (e) {
+        console.error('createGltfPnj a échoué, fallback procédural :', e);
+      }
+    }
+    this.humanoid = glb || (isPolice
       ? createHumanoid(CONFIG.npc.policeColors)
-      : createHumanoid(customColors, customColors ? -1 : seed % CONFIG.npc.variants.length);
+      : createHumanoid(customColors, customColors ? -1 : seed % CONFIG.npc.variants.length));
     this.group = this.humanoid.group;
     if (isPolice) addGun(this.humanoid, CONFIG.combat.gunColor); // pistolet visible
     const a = this.road.points[this.segIndex];
@@ -201,6 +213,10 @@ export class Npc {
 
   die() {
     this.state = 'dead';
+    if (this.humanoid.mixer) { // modèle GLB : clip "die" (allongé au sol)
+      this.humanoid.setMotion('die', 0.05);
+      return;
+    }
     setWalkAnimation(this.humanoid, this.walkPhase, 0);
     // Allongé au sol
     this.group.rotation.x = -Math.PI / 2;
@@ -209,6 +225,13 @@ export class Npc {
 
   // player = le joueur ({ group, radius, alive, takeDamage }) ou null
   update(delta, player) {
+    // Animation skelet/node du modèle GLB (sauf si trop loin du joueur)
+    if (this.humanoid.mixer) {
+      const pp = player && player.group ? player.group.position : null;
+      if (!pp || Math.hypot(this.group.position.x - pp.x, this.group.position.z - pp.z) < 150) {
+        this.humanoid.mixer.update(delta);
+      }
+    }
     if (this.state === 'dead') return;
     if (this.state === 'wait') {
       // PNJ client d'une mission : il attend, immobile, juste calé sur le sol

@@ -1,0 +1,6 @@
+Modèles de personnages PNJ (licence CC0, utilisation commerciale autorisée, aucune attribution requise) :
+- blocky-a.glb .. blocky-r.glb : Kenney "Blocky Characters" — https://kenney.nl/assets/blocky-characters
+- Textures/texture-a.png .. texture-r.png : mêmes palettes de textures Kenney (le GLB les référence
+  par URI relative "Textures/texture-X.png", servies depuis ce dossier) — miroir GitHub shorepine/kenney
+- soldier-male.glb, soldier-blue.glb : Quaternius "Ultimate Animated Characters" — https://quaternius.com
+Fichiers servis tels quels depuis ce dossier (public/).

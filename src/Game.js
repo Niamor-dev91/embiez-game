@@ -13,6 +13,7 @@ import { Player } from './player/Player.js';
 import { PlayerCamera } from './player/PlayerCamera.js';
 import { Revolver, buildRacketViewModel } from './player/Revolver.js';
 import { Npc, pickRoads, pickPoliceRoads, pickClientRoad, nearestRoadPoint, findSmallIsland } from './npc/Npc.js';
+import { loadPnjModels } from './npc/GltfModels.js';
 import { Car } from './vehicles/Car.js';
 import { TrafficCar, pickTrafficRoads } from './vehicles/TrafficCar.js';
 import { Boat, dockSpots } from './vehicles/Boat.js';
@@ -69,7 +70,7 @@ export class Game {
     this.initRenderer();
     this.initScene();
     this.initCamera();
-    this.initWorld();
+    // initWorld() est appelé dans start() après le chargement des modèles GLB
 
     // Contrôles tactiles (joystick + boutons) si écran tactile ; le glisser
     // sur le canvas fait tourner la caméra via playerCamera.look()
@@ -80,14 +81,8 @@ export class Game {
 
     // Mode 'player' (3e personne) par défaut, F8 = bascule caméra de debug
     this.mode = 'player';
-    this.debugCamera.enabled = false;
-    window.addEventListener('keydown', (e) => {
-      if (e.code === 'F8') {
-        this.mode = this.mode === 'player' ? 'debug' : 'player';
-        this.playerCamera.enabled = this.mode === 'player';
-        this.debugCamera.enabled = this.mode === 'debug';
-      }
-    });
+    // Le branchement F8 (playerCamera/debugCamera) est fait dans start()
+    // après initWorld() : ces objets y sont créés.
 
     window.addEventListener('resize', () => this.onResize());
   }
@@ -1626,7 +1621,31 @@ export class Game {
 
   // --- Boucle principale ---
 
-  start() {
+  async start() {
+    // Charge les modèles GLB des PNJ (CC0, servis depuis public/models/pnj/)
+    // avant de construire le monde (les PNJ en ont besoin à la création)
+    this.notice = 'Chargement des personnages…';
+    this.noticeTimer = 999;
+    try {
+      await loadPnjModels((done, total) => {
+        this.notice = `Chargement des personnages… ${done}/${total}`;
+      });
+    } catch (e) {
+      console.error('Échec du chargement des modèles PNJ :', e);
+    }
+    this.initWorld();
+    // Mode 'player' (3e personne) par défaut, F8 = bascule caméra de debug
+    // (playerCamera et debugCamera sont créés dans initWorld())
+    this.debugCamera.enabled = false;
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'F8') {
+        this.mode = this.mode === 'player' ? 'debug' : 'player';
+        this.playerCamera.enabled = this.mode === 'player';
+        this.debugCamera.enabled = this.mode === 'debug';
+      }
+    });
+    this.notice = '';
+    this.noticeTimer = 0;
     this.clock.start();
     this.loop();
   }
