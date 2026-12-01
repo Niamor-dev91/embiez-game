@@ -422,16 +422,27 @@ export const CONFIG = {
   chapel: {                 // chapelle Sainte-Cécile des Ambiés (OSM way/143014203, près du port)
     x: -49.7, z: -303.1,    // centre local (empreinte OSM ~12 x 14 m), à ~65 m du spawn
     yaw: 2.35,              // façade (+z local) tournée vers le spawn / le port
-    w: 12, d: 14, wallH: 5.5,
+    w: 12, d: 14, wallH: 5.5, // murs de 5,5 m au-dessus du dallage
+    floorRise: 1.0,         // surélévation de la terrasse (perron + nef) au-dessus de l'esplanade
+    porchDepth: 1.8,        // profondeur du portique devant la façade
+    porch: { colX: 3.2, pedW: 7.8, pedH: 1.8, apexRise: 0.5 }, // 2 colonnes + fronton montant jusqu'au toit
+    midPed: { w: 4.0, h: 0.9 },  // premier pignon au-dessus du fronton (≈4 m), avec l'oculus
+    // le petit pignon au sommet (qui porte le clocheton) est dérivé : son sommet = l'arête du toit
+    sideDoors: { x: 4.5, w: 1.0, h: 2.2 },       // 2 petites portes de façade sous les oculi
+    oculusX: 4.5,           // oculi ronds au-dessus des petites portes
+    roofPitch: 0.52,        // pente du toit à 2 pans (rad, ~30°)
+    roofOverhang: 0.6,      // débord des pans de toit et des rives
+    stairs: { width: 4.6, stepH: 0.17, stepD: 0.35 }, // escalier + murets descendant vers l'esplanade
     colors: {
-      ocre: 0xd9b98a,       // murs ocre clair
-      pierre: 0xb8ab90,     // colonnes, encadrements, escalier, murets
-      tuile: 0x8a8378,      // toit de tuiles grises (ardoise)
+      ocre: 0xd9b265,       // murs ocre jaune (photos)
+      pierre: 0xd9cfc0,     // pierre claire (colonnes, encadrements, perron, escalier, murets)
+      tuile: 0xb26a45,      // tuiles canal terracotta
       bois: 0x4a3626,       // porte (2 vantaux ouverts)
       boisClair: 0x8a6a4a,  // bancs
-      verre: 0x7a9ab8,      // oculi + fenêtres latérales
-      creme: 0xf2ead8,      // intérieur (sol, voûte, autel)
+      verre: 0x3f5a70,      // oculi + grilles des fenêtres latérales (sombres sur les photos)
+      creme: 0xf2ead8,      // intérieur (sol, plafond, autel)
       dorure: 0xd8b23a,     // croix
+      statue: 0xe8e4da,     // statue blanche près de l'escalier
     },
   },
 

@@ -241,8 +241,10 @@ export class Game {
       this.terrain.flattenRect(ch.x, ch.z, ch.w + 16, ch.d + 20, ch.yaw, this.terrain.heightAt(doorX, doorZ));
     }
     this.roads = new Roads(this.scene, this.terrain);
+    // Sol solide : terrain + pontons du port + plateformes (le perso marche DESSUS)
+    this.ground = new Ground(this.terrain, this.roads);
     this.buildings = new Buildings(this.scene, this.terrain);
-    this.chapel = new Chapel(this.scene, this.terrain); // chapelle Sainte-Cécile (remplace le bâtiment OSM)
+    this.chapel = new Chapel(this.scene, this.terrain, this.ground); // chapelle Sainte-Cécile (remplace le bâtiment OSM)
     this.vegetation = new Vegetation(this.scene, this.terrain);
     this.tennis = new TennisCourts(this.scene, this.terrain); // terrains du Racket Club
     // Aplanir le sol autour de chaque plateau de tennis : plus d’herbe ni de sable qui dépassent sous la dalle
@@ -257,8 +259,6 @@ export class Game {
     }
     this.balls = []; this.rally = 0; this.tennisNpc = null; // mini-jeu tennis
     this.ballMat = new THREE.MeshLambertMaterial({ color: CONFIG.tennis.ballColor });
-    // Sol solide : terrain + pontons du port (le perso marche DESSUS)
-    this.ground = new Ground(this.terrain, this.roads);
 
     // Pickups : boîtes de munitions + bouteilles de pastis sur la map
     this.pickups = new Pickups(this.scene, this.ground);
