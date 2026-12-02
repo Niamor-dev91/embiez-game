@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 // Personnages PNJ chargés depuis des modèles GLB CC0 servis tels quels
@@ -16,7 +17,11 @@ export const PNJ_MODELS = 'abcdefghijklmnopqr'.split('').map((l) => `blocky-${l}
 
 // import.meta.env n'existe que sous Vite (undefined en Node/test) : fallback '/'
 const BASE = ((import.meta.env && import.meta.env.BASE_URL) || '/') + 'models/pnj/';
-const ALL_MODELS = [...PNJ_MODELS];
+// Modèles supplémentaires chargés mais NON assignés aux seeds des civils.
+// 'tifa' est DÉSACTIVÉ (GLB sans animations -> PNJ figé, rendu mauvais) :
+// remettre ['tifa'] pour réactiver le PNJ de la chapelle (voir Game.js).
+const EXTRA_MODELS = [];
+const ALL_MODELS = [...PNJ_MODELS, ...EXTRA_MODELS];
 
 // cache : nom -> { scene, animations, skinned }
 const cache = new Map();
@@ -38,11 +43,22 @@ function loadOne(loader, name) {
 export function loadPnjModels(onProgress) {
   if (ready) return ready;
   const loader = new GLTFLoader();
+  // décodeur Draco local (public/draco/) : le GLB 'tifa' est compressé Draco
+  const draco = new DRACOLoader();
+  draco.setDecoderPath(((import.meta.env && import.meta.env.BASE_URL) || '/') + 'draco/');
+  loader.setDRACOLoader(draco);
   let done = 0;
-  ready = Promise.all(ALL_MODELS.map((n) =>
+  // allSettled : un modèle absent (404, ex. asset non redistribuable retiré du
+  // déploiement) ne bloque PAS le chargement des autres — il manque juste du
+  // cache et le PNJ concerné retombe en humanoïde procédural (voir Npc).
+  ready = Promise.allSettled(ALL_MODELS.map((n) =>
     loadOne(loader, n).then((name) => {
       done++;
       if (onProgress) onProgress(done, ALL_MODELS.length, name);
+    }).catch((e) => {
+      done++;
+      console.warn('[GltfModels] modèle indisponible, ignoré : ' + n + '.glb (' + (e && e.message ? e.message : e) + ')');
+      if (onProgress) onProgress(done, ALL_MODELS.length, n);
     })
   )).then(() => cache);
   return ready;
@@ -63,13 +79,26 @@ export function createGltfPnj(name, targetHeight = 1.75) {
   const tpl = cache.get(name);
   if (!tpl) throw new Error('modèle PNJ non chargé : ' + name);
   const inner = tpl.skinned ? skeletonClone(tpl.scene) : tpl.scene.clone(true);
+  // forcer les matrices monde : après un clone, Box3.setFromObject mesurerait
+  // sinon la pose bind brute (sans la rotation du nœud pivot) -> mauvaise taille
+  inner.updateMatrixWorld(true);
+
+  // Certains GLB (exports Sketchfab aplatis par gltf-transform) sont en Z-up :
+  // hauteur selon Z au lieu de Y. On redresse en Y-up avant de mesurer.
+  let box = new THREE.Box3().setFromObject(inner);
+  let size = box.getSize(new THREE.Vector3());
+  if (size.y < size.z) {
+    inner.rotation.x = -Math.PI / 2; // +Z -> +Y : le perso se redresse
+    box = new THREE.Box3().setFromObject(inner);
+    size = box.getSize(new THREE.Vector3());
+  }
+  const baseRotX = inner.rotation.x; // mémorisé : base du balancement de marche (Npc)
 
   // normalisation : échelle pour atteindre la hauteur cible + pieds au sol
-  const box = new THREE.Box3().setFromObject(inner);
-  const size = box.getSize(new THREE.Vector3());
   const s = targetHeight / (size.y || 1);
   inner.scale.setScalar(s);
   inner.position.y = -box.min.y * s;
+  const baseY = inner.position.y; // mémorisé : base du bob de marche procédural (Npc)
 
   const group = new THREE.Group();
   group.add(inner);
@@ -89,6 +118,8 @@ export function createGltfPnj(name, targetHeight = 1.75) {
     mixer,
     actions,
     isGltf: true,
+    baseY,
+    baseRotX,
     // joue un clip en fondu ; 'die'/'death' en lecture unique (clamp fin)
     setMotion(name, fade = 0.18) {
       const a = actions[name] || actions.walk || actions.idle || actions.static;

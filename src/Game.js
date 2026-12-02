@@ -258,6 +258,8 @@ export class Game {
       this.terrain.flattenRect(r.cx, r.cz, r.W + 0.8, r.L + 0.8, r.yaw, r.y - 0.15);
     }
     this.balls = []; this.rally = 0; this.tennisNpc = null; // mini-jeu tennis
+    // 2 joueurs qui s'échangent la balle sur le terrain isolé le plus au nord-ouest
+    this.tennisPair = []; this.pairCourt = null; this.pairBall = null; this.pairT = 0;
     this.ballMat = new THREE.MeshLambertMaterial({ color: CONFIG.tennis.ballColor });
 
     // Pickups : boîtes de munitions + bouteilles de pastis sur la map
@@ -306,6 +308,7 @@ export class Game {
     }
     for (const n of this.npcs) n.sound = this.sound; // coups de feu des policiers
     this.setupTennisNpc(); // PNJ joueur de tennis sur le plus grand court
+    this.setupTennisPair(); // 2 joueurs qui s'échangent la balle sur le court isolé
 
     // Voiturette électrique garée sur la route la plus proche du spawn,
     // décalée de 6 m le long de la route pour ne pas être sur le joueur
@@ -477,6 +480,7 @@ export class Game {
     }
     for (const n of this.npcs) n.sound = this.sound;
     this.setupTennisNpc(); // PNJ tennis remis en place
+    this.setupTennisPair(); // les 2 joueurs du court isolé remis en place
     // Pickups, voiturette, bateaux et PNJ client remis en place
     this.pickups.reset();
     this.car.reset();
@@ -947,6 +951,7 @@ export class Game {
     this.updateTennisNpc(delta); // PNJ tennis : oscille latéralement (±1 m, lent)
     this.updateRacketSwing(delta); // coup de raquette du joueur (view model)
     this.updateNpcRacketSwing(delta); // coup de raquette du PNJ tennis
+    this.updateTennisPair(delta); // les 2 joueurs du court isolé s'échangent la balle
     if (this.vehicle) {
       this.player.group.position.set(this.vehicle.pos.x, this.vehicle.pos.y, this.vehicle.pos.z);
       // Sur le jetski on voit le joueur assis sur la selle ; ailleurs il reste caché (FPS)
@@ -1413,6 +1418,22 @@ export class Game {
     }
   }
 
+  // PNJ spécial de la chapelle Sainte-Cécile — DÉSACTIVÉ : le modèle GLB 'tifa'
+  // n'a aucune animation (bras/jambes figés en pose statique, rendu mauvais).
+  // Pour réactiver avec un modèle ANIMÉ : remettre EXTRA_MODELS = ['tifa'] dans
+  // GltfModels.js et rétablir ici setupChapelNpc() (boucle dans la nef :
+  // x = ±0,9 m entre les bancs, z de -4,6 à +5,4 en repère local chapelle).
+  // setupChapelNpc() {
+  //   const c = CONFIG.chapel;
+  //   const cosY = Math.cos(c.yaw), sinY = Math.sin(c.yaw);
+  //   const toWorld = (lx, lz) => [c.x + lx * cosY + lz * sinY, c.z - lx * sinY + lz * cosY];
+  //   const loop = [[0.9, -4.6], [0.9, 5.4], [-0.9, 5.4], [-0.9, -4.6], [0.9, -4.6]]
+  //     .map(([lx, lz]) => toWorld(lx, lz));
+  //   const npc = new Npc(this.scene, this.ground, this.colliders, { points: loop }, 900, false, null, 'tifa');
+  //   npc.sound = this.sound;
+  //   this.npcs.push(npc);
+  // }
+
   // --- Mini-jeu tennis (Racket Club Île-des-Embiez) ---
 
   // PNJ joueur de tennis : immobile sur la ligne de fond du plus grand court
@@ -1523,12 +1544,7 @@ export class Game {
     const t = this.npcSwing > 0 ? 1 - this.npcSwing / dur : 1;
     const p = this.racketSwingCurve(t);
     this.poseRacket(this.npcRacket, this.npcRacketBase, p, 0.75);
-    const h = this.tennisNpc && this.tennisNpc.humanoid;
-    if (h && h.armR && h.links) { // bras : en arrière à l'armé, vers l'avant à la frappe
-      h.armR.rotation.x = -0.85 * p;
-      h.armR.rotation.z = -0.5 * p;
-      for (const [part, shell] of h.links) shell.rotation.copy(part.rotation); // outline synchronisé
-    }
+    this.poseRacketArm(this.tennisNpc && this.tennisNpc.humanoid, p);
   }
 
   // Le PNJ tennis oscille lentement d'un mètre à droite/gauche (perpendiculaire au filet)
@@ -1542,6 +1558,173 @@ export class Game {
     npc.group.position.x = this.tennisNpcBase.x + cosY * lat;
     npc.group.position.z = this.tennisNpcBase.z - sinY * lat;
     npc.group.position.y = this.ground.heightAt(npc.group.position.x, npc.group.position.z);
+  }
+
+  // Bras droit d'un humanoïde qui accompagne un coup de raquette (outline synchronisé)
+  poseRacketArm(h, p) {
+    if (!h || !h.armR || !h.links) return;
+    h.armR.rotation.x = -0.85 * p; // en arrière à l'armé, vers l'avant à la frappe
+    h.armR.rotation.z = -0.5 * p;
+    for (const [part, shell] of h.links) shell.rotation.copy(part.rotation);
+  }
+
+  // --- 2 joueurs de tennis qui jouent ensemble (terrain isolé) ---
+
+  // Plateau de tennis ISOLÉ le plus au nord-ouest : en repère du jeu le nord
+  // vaut -z et l'ouest -x, donc on cherche le plus petit (cx + cz) parmi les
+  // plateaux éloignés de tous les autres (> 120 m).
+  tennisPairCourt() {
+    const rects = this.tennis.rects;
+    if (!rects.length) return null;
+    const gap = (a) => Math.min(...rects.filter((b) => b !== a)
+      .map((b) => Math.hypot(a.cx - b.cx, a.cz - b.cz)));
+    const isolated = rects.length > 1 ? rects.filter((a) => gap(a) > 120) : rects;
+    const pool = isolated.length ? isolated : rects;
+    return pool.reduce((a, b) => (b.cx + b.cz < a.cx + a.cz ? b : a));
+  }
+
+  // Deux PNJ face à face sur le court isolé, chacun avec sa raquette, et une
+  // balle qu'ils s'échangent en continu (voir updateTennisPair).
+  setupTennisPair() {
+    for (const p of this.tennisPair) { // anciens joueurs (restart)
+      this.scene.remove(p.npc.group);
+      this.npcs = this.npcs.filter((n) => n !== p.npc);
+    }
+    if (this.pairBall) { // balle de l'échange (restart)
+      this.scene.remove(this.pairBall.mesh);
+      this.pairBall.mesh.geometry.dispose();
+      this.pairBall = null;
+    }
+    this.tennisPair = [];
+    this.pairT = 0;
+    const pl = this.tennisPairCourt();
+    if (!pl) return;
+    this.pairCourt = pl;
+    const t = CONFIG.tennis;
+    const cosY = Math.cos(pl.yaw), sinY = Math.sin(pl.yaw);
+    for (const side of [-1, 1]) {
+      const lz = side * t.pairStandDist; // de part et d'autre du filet
+      const px = pl.cx + lz * sinY, pz = pl.cz + lz * cosY;
+      const npc = new Npc(this.scene, this.ground, this.colliders, { points: [[px, pz], [px, pz]] },
+        1000 + (side > 0 ? 1 : 0), false, t.pairColors[side > 0 ? 1 : 0]);
+      npc.state = 'wait'; // il reste sur place : c'est updateTennisPair qui le fait jouer
+      npc.group.position.set(px, this.ground.heightAt(px, pz), pz);
+      npc.group.rotation.y = side > 0 ? pl.yaw + Math.PI : pl.yaw; // face au filet
+      const racket = addRacket(npc.humanoid, t.racketColor);
+      npc.sound = this.sound;
+      this.npcs.push(npc);
+      this.tennisPair.push({
+        npc,
+        racket,
+        base: { pos: racket.position.clone(), rot: racket.rotation.clone() }, // pose de repos
+        side,
+        swing: 0, // temps restant de son coup de raquette (s)
+      });
+    }
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(t.ballRadius, 10, 8), this.ballMat);
+    mesh.visible = false; // sortie du temps mort avant le 1er service
+    this.scene.add(mesh);
+    this.pairBall = {
+      mesh, vel: new THREE.Vector3(), inPlay: false, bounces: 0, life: 0,
+      hold: 1.5, lastHit: null,
+    };
+    console.log('[Tennis] 2 joueurs sur le terrain isolé à ('
+      + pl.cx.toFixed(0) + ',' + pl.cz.toFixed(0) + ')');
+  }
+
+  // `p` frappe la balle vers son adversaire : la trajectoire est calculée pour
+  // que le premier rebond tombe ~1,6 m devant lui (il la renvoie après le rebond).
+  pairHit(p) {
+    const t = CONFIG.tennis, r = t.ballRadius, b = this.pairBall;
+    const other = this.tennisPair.find((o) => o !== p);
+    if (!b || !other) return;
+    const a = p.npc.group.position, o = other.npc.group.position;
+    const from = new THREE.Vector3(a.x, a.y + 1.05, a.z); // hauteur de raquette
+    const dx = o.x - from.x, dz = o.z - from.z;
+    const D = Math.hypot(dx, dz) || 1;
+    const T = Math.min(1.25, Math.max(0.8, D / 14)); // temps de vol jusqu'au rebond
+    const vx = Math.max(2, D - 1.6) / T;             // rebond 1,6 m devant l'adversaire
+    const vy = (o.y + r - from.y + 0.5 * t.ballGravity * T * T) / T; // au sol à t = T
+    b.mesh.position.copy(from);
+    b.mesh.visible = true;
+    b.vel.set((dx / D) * vx, vy, (dz / D) * vx);
+    b.bounces = 0;
+    b.life = 0;
+    b.inPlay = true;
+    b.lastHit = p;
+    p.swing = t.swingTime; // animation de la raquette (et du bras)
+    this.sound.bounce(0.35, this.player.group.position.distanceTo(from)); // "poc" de raquette
+  }
+
+  // Échange entre les 2 joueurs : déplacement latéral, coups de raquette, balle
+  // (même gravité et mêmes rebonds que la balle du mini-jeu).
+  updateTennisPair(delta) {
+    const P = this.tennisPair, c = this.pairCourt, b = this.pairBall;
+    if (!P || P.length < 2 || !c || !b) return;
+    const t = CONFIG.tennis, g = t.ballGravity, r = t.ballRadius;
+    const cosY = Math.cos(c.yaw), sinY = Math.sin(c.yaw);
+    this.pairT += delta;
+    // --- joueurs : petit déplacement latéral le long de la ligne de fond + coup ---
+    for (const p of P) {
+      const lat = Math.sin(this.pairT * (Math.PI * 2 / 7) + (p.side > 0 ? Math.PI : 0)) * t.pairSway;
+      const lz = p.side * t.pairStandDist;
+      const x = c.cx + lat * cosY + lz * sinY;
+      const z = c.cz - lat * sinY + lz * cosY;
+      p.npc.group.position.set(x, this.ground.heightAt(x, z), z);
+      if (p.swing > 0) p.swing = Math.max(0, p.swing - delta);
+      const tt = p.swing > 0 ? 1 - p.swing / t.swingTime : 1;
+      const pose = this.racketSwingCurve(tt);
+      this.poseRacket(p.racket, p.base, pose, 0.75);
+      this.poseRacketArm(p.npc.humanoid, pose);
+    }
+    if (P.some((p) => p.npc.state === 'dead' || p.npc.hp <= 0)) { // un joueur est tombé
+      b.inPlay = false;
+      b.mesh.visible = false;
+      return;
+    }
+    if (!b.inPlay) { // temps mort (avant le service, ou ballon perdu) puis on relance
+      b.hold -= delta;
+      if (b.hold <= 0) this.pairHit(P[0]);
+      return;
+    }
+    b.life += delta;
+    b.mesh.visible = true;
+    const steps = Math.max(1, Math.ceil(delta / 0.008)); // pas courts : rebonds stables
+    const dt = delta / steps;
+    for (let s = 0; s < steps && b.inPlay; s++) {
+      const pos = b.mesh.position;
+      b.vel.y -= g * dt;
+      pos.addScaledVector(b.vel, dt);
+      // --- rebond sur le sol ---
+      const gy = this.ground.heightAt(pos.x, pos.z);
+      if (pos.y - r <= gy && b.vel.y <= 0) {
+        pos.y = gy + r;
+        const vyNext = -b.vel.y * t.ballBounceDamping;
+        if (b.bounces < t.ballMaxBounces && vyNext >= t.ballMinBounce) {
+          b.bounces++;
+          b.vel.y = vyNext;
+          b.vel.x *= t.ballGroundFriction;
+          b.vel.z *= t.ballGroundFriction;
+        } else { // balle morte (sortie du court) : temps mort puis nouveau service
+          b.vel.set(0, 0, 0);
+          b.inPlay = false;
+          b.hold = 1.2;
+          break;
+        }
+      }
+      // --- le receveur frappe la balle après le rebond ---
+      const rec = b.lastHit === P[0] ? P[1] : P[0];
+      const rn = rec.npc.group.position;
+      const hy = pos.y - rn.y;
+      if (b.bounces >= 1 && hy > 0.15 && hy < 2.1
+        && Math.hypot(pos.x - rn.x, pos.z - rn.z) < t.pairHitDist) {
+        this.pairHit(rec);
+      }
+    }
+    if (b.inPlay && b.life > 4) { // balle qui traîne : on relance l'échange
+      b.inPlay = false;
+      b.hold = 1;
+    }
   }
 
   checkRallyReward() {

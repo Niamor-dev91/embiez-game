@@ -25,3 +25,11 @@ dist-ssr
 
 # Ressources géo téléchargées (RGE ALTI IGN), trop lourdes pour git
 resources/
+
+# Asset sous copyright (Tifa / FF7 Rebirth, Square Enix) : non redistribuable,
+# donc PAS committé ni déployé sur GitHub Pages. Le jeu fonctionne sans :
+# chargement tolérant (allSettled) + PNJ de la chapelle en repli procédural.
+public/models/pnj/tifa.glb
+
+# Dossiers temporaires de patch
+.tmp-p/

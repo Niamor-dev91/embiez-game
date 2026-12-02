@@ -136,7 +136,7 @@ export function pickClientRoad(x, z, ground) {
 
 export class Npc {
 
-  constructor(scene, ground, colliders, road, seed = 0, isPolice = false, customColors = null) {
+  constructor(scene, ground, colliders, road, seed = 0, isPolice = false, customColors = null, modelName = null) {
     this.scene = scene;
     this.ground = ground; // sol solide (terrain + pontons)
     this.colliders = colliders;
@@ -178,7 +178,14 @@ export class Npc {
     // (vendeur, voisin, client mission, tennis) restent en procédural.
     // Si les GLB n'ont pas pu être chargés : fallback procédural pour tous.
     let glb = null;
-    if (!isPolice && seed >= 0 && seed < PNJ_MODELS.length && hasModels()) {
+    if (modelName && hasModels()) {
+      // modèle GLB imposé (ex. PNJ de la chapelle) : prioritaire sur le seed
+      try {
+        glb = createGltfPnj(modelName);
+      } catch (e) {
+        console.error('createGltfPnj(' + modelName + ') a échoué, fallback procédural :', e);
+      }
+    } else if (!isPolice && seed >= 0 && seed < PNJ_MODELS.length && hasModels()) {
       try {
         glb = createGltfPnj(PNJ_MODELS[seed % PNJ_MODELS.length]);
       } catch (e) {
@@ -213,8 +220,14 @@ export class Npc {
 
   die() {
     this.state = 'dead';
-    if (this.humanoid.mixer) { // modèle GLB : clip "die" (allongé au sol)
-      this.humanoid.setMotion('die', 0.05);
+    if (this.humanoid.mixer) {
+      if (this.humanoid.actions.die || this.humanoid.actions.death) {
+        this.humanoid.setMotion('die', 0.05); // modèle GLB avec clip "die" (allongé au sol)
+        return;
+      }
+      // GLB SANS clip de mort : on le couche au sol comme l'humanoïde procédural
+      this.group.rotation.x = -Math.PI / 2;
+      this.group.position.y = this.ground.heightAt(this.group.position.x, this.group.position.z) + 0.2;
       return;
     }
     setWalkAnimation(this.humanoid, this.walkPhase, 0);
@@ -317,6 +330,14 @@ export class Npc {
 
     // --- Pieds sur le terrain ---
     pos.y = this.ground.heightAt(pos.x, pos.z);
+
+    // GLB sans clip "walk" (perso sans animations embarquées) : balancement
+    // procédural pour simuler la marche au lieu de glisser sur place
+    if (this.humanoid.isGltf && this.humanoid.inner && !this.humanoid.actions.walk) {
+      this.humanoid.inner.position.y = this.humanoid.baseY + Math.abs(Math.sin(this.walkPhase)) * 0.05;
+      // balancement RELATIF à la rotation de base (redressement Z-up -> Y-up inclus)
+      this.humanoid.inner.rotation.x = (this.humanoid.baseRotX || 0) + Math.sin(this.walkPhase) * 0.03;
+    }
   }
 
   // Passe au segment suivant ; demi-tour aux extrémités du chemin

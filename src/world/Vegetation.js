@@ -5,8 +5,13 @@ import { mulberry32 } from '../utils/random.js';
 import osmData from './data/embiez-osm.js';
 
 // Végétation de l'île : des pins (tronc + deux cônes) plantés dans les
-// polygones de forêt OSM (landuse=forest) et sur les arbres individuels OSM.
+// polygones de forêt OSM (landuse=forest + natural=wood, ways et relations)
+// et sur les arbres individuels OSM (natural=tree / tree_row).
 // Rendu en InstancedMesh (un tronc + deux cônes pour tous les pins).
+//
+// CONTRAINTE : aucun arbre sur une route, dans un bâtiment (ou la chapelle,
+// un parking/une plage/un terrain de sport) ni dans l'eau. Une grille
+// d'exclusion (cellules de 4 m) est calculée une fois au chargement.
 
 // Test point-dans-polygone (ray casting)
 function pointInPolygon(x, z, pts) {
@@ -28,6 +33,31 @@ function polygonArea(pts) {
   return Math.abs(a / 2);
 }
 
+// Distance point -> polyligne (0 si le point est sur la ligne)
+function distToPolyline(x, z, pts) {
+  let best = Infinity;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const ax = pts[i][0], az = pts[i][1], bx = pts[i + 1][0], bz = pts[i + 1][1];
+    const abx = bx - ax, abz = bz - az;
+    const L2 = abx * abx + abz * abz;
+    let t = L2 > 0 ? ((x - ax) * abx + (z - az) * abz) / L2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    best = Math.min(best, Math.hypot(x - (ax + abx * t), z - (az + abz * t)));
+  }
+  return best;
+}
+
+// Distance point -> contour du polygone (négative si le point est dedans)
+function distToPolygon(x, z, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, zi] = pts[i], [xj, zj] = pts[j];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  if (inside) return -1;
+  return distToPolyline(x, z, pts);
+}
+
 export class Vegetation {
 
   constructor(scene, terrain) {
@@ -35,14 +65,127 @@ export class Vegetation {
     this.terrain = terrain;
     this.pins = [];
     this.colliders = []; // boîtes de collision des troncs (joueur/PNJ/véhicules)
+    this.buildExclusionGrid();
     this.collectPins();
     this.createMeshes();
   }
 
-  // Arbres OSM + pins procéduraux dans les forêts
+  // Grille d'exclusion (cellules de 4 m sur la fenêtre 2000 m) :
+  // bit 0 = interdit (eau, route, bâtiment, surface aménagée, chapelle),
+  // bit 1 = proche d'une route / du spawn / d'un bâtiment (collision tronc)
+  buildExclusionGrid() {
+    const CELL = 4;
+    const N = Math.ceil(2000 / CELL); // 500
+    const half = 1000;
+    this.gridCell = CELL;
+    this.gridN = N;
+    this.blocked = new Uint8Array(N * N);  // bit 0
+    this.near = new Uint8Array(N * N);     // bit 1
+    const cellOf = (v) => Math.floor((v + half) / CELL);
+    const idx = (cx, cz) => cx * N + cz;
+    const mark = (x, z, radius, bit) => {
+      const cx = cellOf(x), cz = cellOf(z);
+      const r = Math.ceil(radius / CELL);
+      for (let i = Math.max(0, cx - r); i <= Math.min(N - 1, cx + r); i++) {
+        for (let j = Math.max(0, cz - r); j <= Math.min(N - 1, cz + r); j++) {
+          const px = -half + (i + 0.5) * CELL, pz = -half + (j + 0.5) * CELL;
+          if (Math.hypot(px - x, pz - z) <= radius) this.blocked[idx(i, j)] |= bit;
+        }
+      }
+    };
+
+    // marge de sécurité de la grille : un pin peut être à cette distance du
+    // centre de sa cellule (demi-diagonale) -> on bloque toujours avec cette marge en plus
+    const GRID_MARGIN = CELL * 0.75; // ~3 m > demi-diagonale (2,83 m)
+    // eau : on bloque toute cellule dont un échantillon (centre + 3x3) est sous le niveau de la mer
+    for (let i = 0; i < N; i++) {
+      for (let j = 0; j < N; j++) {
+        let wet = false;
+        for (let a = 0; a < 3 && !wet; a++) {
+          for (let b = 0; b < 3 && !wet; b++) {
+            const x = -half + i * CELL + a * CELL / 2, z = -half + j * CELL + b * CELL / 2;
+            if (this.terrain.heightAt(x, z) <= 0.5) wet = true;
+          }
+        }
+        if (wet) this.blocked[idx(i, j)] |= 1;
+      }
+    }
+    // routes : interdit dans la demi-largeur + 2,5 m ; "proche" à moins de 22 m
+    const markRoad = (points, width) => {
+      for (let i = 0; i < points.length - 1; i++) {
+        const [x0, z0] = points[i], [x1, z1] = points[i + 1];
+        const L = Math.hypot(x1 - x0, z1 - z0);
+        const n = Math.max(1, Math.ceil(L / 6)); // densifié à ~6 m
+        for (let k = 0; k <= n; k++) {
+          const x = x0 + (x1 - x0) * (k / n), z = z0 + (z1 - z0) * (k / n);
+          mark(x, z, width / 2 + 2.5 + GRID_MARGIN, 1);  // interdit
+          mark(x, z, 22, 2);                              // proche (collision)
+        }
+      }
+    };
+    for (const r of osmData.roads) markRoad(r.points, r.width || 3);
+
+    // bâtiments + surfaces aménagées (parkings, plages, terrains, marina...) :
+    // interdit à l'intérieur + 2 m, "proche" à moins de 15 m
+    const markPoly = (pts) => {
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (const [x, z] of pts) {
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+      }
+      const c0x = Math.max(0, cellOf(minX - 15)), c1x = Math.min(N - 1, cellOf(maxX + 15));
+      const c0z = Math.max(0, cellOf(minZ - 15)), c1z = Math.min(N - 1, cellOf(maxZ + 15));
+      for (let i = c0x; i <= c1x; i++) {
+        for (let j = c0z; j <= c1z; j++) {
+          const x = -half + (i + 0.5) * CELL, z = -half + (j + 0.5) * CELL;
+          const d = distToPolygon(x, z, pts);
+          if (d < 2 + GRID_MARGIN) this.blocked[idx(i, j)] |= 1;
+          if (d < 15) this.near[idx(i, j)] |= 2;
+        }
+      }
+    };
+    for (const b of osmData.buildings) if (b.points) markPoly(b.points);
+    for (const s of osmData.surfaces) if (s.points) markPoly(s.points);
+    // chapelle Sainte-Cécile (posée en dur, hors données OSM bâtiments)
+    {
+      const c = CONFIG.chapel;
+      const pts = [[-c.w / 2, -c.d / 2], [c.w / 2, -c.d / 2], [c.w / 2, c.d / 2], [-c.w / 2, c.d / 2]]
+        .map(([lx, lz]) => [c.x + lx * Math.cos(c.yaw) + lz * Math.sin(c.yaw), c.z - lx * Math.sin(c.yaw) + lz * Math.cos(c.yaw)]);
+      markPoly(pts);
+    }
+    // zone du spawn : "proche" pour les colliders (le joueur y évolue)
+    const sp = CONFIG.player.spawn;
+    mark(sp.x, sp.z, 40, 2);
+    this.gridHalf = half;
+  }
+
+  // Un pin est autorisé ici si sa cellule n'est pas interdite
+  // (ni eau, ni route, ni bâtiment/surface, ni chapelle) — plus un test
+  // exact de hauteur au point même (l'eau n'est pas parfaitement capturée
+  // par la grille près du trait de côte)
+  allowed(x, z) {
+    if (this.terrain.heightAt(x, z) <= 0.5) return false; // jamais dans l'eau
+    const i = Math.floor((x + this.gridHalf) / this.gridCell);
+    const j = Math.floor((z + this.gridHalf) / this.gridCell);
+    if (i < 0 || j < 0 || i >= this.gridN || j >= this.gridN) return false;
+    return (this.blocked[i * this.gridN + j] & 1) === 0;
+  }
+
+  // Un tronc a une collision seulement près des routes / bâtiments / spawn
+  // (évite des milliers de colliders en pleine forêt, jamais visités)
+  hasCollider(x, z) {
+    const i = Math.floor((x + this.gridHalf) / this.gridCell);
+    const j = Math.floor((z + this.gridHalf) / this.gridCell);
+    if (i < 0 || j < 0 || i >= this.gridN || j >= this.gridN) return false;
+    return (this.near[i * this.gridN + j] & 2) !== 0;
+  }
+
+  // Arbres OSM + pins procéduraux dans les forêts (en évitant eau/routes/bâtiments)
   collectPins() {
     const p = CONFIG.props;
-    for (const pin of osmData.trees) this.pins.push(pin);
+    for (const t of osmData.trees) {
+      if (this.allowed(t.x, t.z)) this.pins.push({ x: t.x, z: t.z, coll: this.hasCollider(t.x, t.z) });
+    }
 
     const rand = mulberry32(42);
     let remaining = p.treeMax;
@@ -61,7 +204,8 @@ export class Vegetation {
         const x = minX + rand() * (maxX - minX);
         const z = minZ + rand() * (maxZ - minZ);
         if (!pointInPolygon(x, z, pts)) continue;
-        this.pins.push([x, z]);
+        if (!this.allowed(x, z)) continue; // pas sur route / bâtiment / eau
+        this.pins.push({ x, z, coll: this.hasCollider(x, z) });
         count--;
         remaining--;
       }
@@ -98,13 +242,19 @@ export class Vegetation {
     const s = new THREE.Vector3();
     const rand = mulberry32(1234);
 
+    let collidersUsed = 0;
     for (let i = 0; i < n; i++) {
-      const [x, z] = this.pins[i];
+      const pin = this.pins[i];
+      const x = pin.x, z = pin.z;
       const y = this.terrain.heightAt(x, z);
       if (y < 0.5) continue; // pas de pin dans l'eau
       // le tronc est solide : petite boîte carrée (approximation du cylindre)
       // maxY = haut du pin (~7 m) : au-dessus, plus de collision (vol)
-      this.colliders.push({ cx: x, cz: z, w: p.trunkColliderSize, d: p.trunkColliderSize, yaw: 0, maxY: y + 7 });
+      // Limité aux arbres proches des zones fréquentées (routes/bâtiments/spawn)
+      if (pin.coll && collidersUsed < p.trunkColliderMax) {
+        collidersUsed++;
+        this.colliders.push({ cx: x, cz: z, w: p.trunkColliderSize, d: p.trunkColliderSize, yaw: 0, maxY: y + 7 });
+      }
       const scale = 0.8 + rand() * 0.5;
       e.set(0, rand() * Math.PI * 2, 0);
       q.setFromEuler(e);

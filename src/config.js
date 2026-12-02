@@ -413,8 +413,9 @@ export const CONFIG = {
     rockColor: 0x8a8a8a,
     trunkColliderSize: 0.5,  // boîte de collision carrée autour de chaque tronc de pin (m)
     surfaceColors: { default: 0x777777, pitch: 0x4a7c3a, parking: 0x666666, swimming_pool: 0x3aa0c8, beach: 0xc2b280, marina: 0x2fa8e8 /* bassin du port en bleu mer, pas gris */ },
-    treeDensity: 1 / 120,      // pins par m² dans les forêts OSM
-    treeMax: 500,              // plafond de pins procéduraux
+    treeDensity: 1 / 75,       // pins par m² dans les forêts OSM (forêt de pins dense)
+    treeMax: 6000,             // plafond de pins procéduraux
+    trunkColliderMax: 700,    // plafond de colliders de troncs (arbres proches routes/bâtiments/spawn)
     trunkColor: 0x6a4a2a,
     pineColor: 0x2d5a2d,       // vert pin
   },
@@ -466,6 +467,13 @@ export const CONFIG = {
     ballRestTime: 1.6,       // temps (s) où la balle immobile reste au sol avant de disparaître
     ballMaxBounceHeight: 1.2, // hauteur max du 1er rebond (m) : jamais plus haut que l'émission
     swingTime: 0.34,         // durée du coup de raquette (s) : joueur et PNJ
+    pairStandDist: 8,        // 2 joueurs du terrain isolé : distance au filet (m)
+    pairSway: 0.9,           // amplitude de leur déplacement latéral (m)
+    pairHitDist: 1.4,        // rayon (m) dans lequel le receveur frappe la balle
+    pairColors: [            // tenues des 2 joueurs qui s'échangent la balle
+      { body: 0xf4f4ee, head: 0xe0b090, legs: 0x2a3a6a, arms: 0xf4f4ee, hair: 0x1a1a1a },
+      { body: 0xf4f4ee, head: 0xc89070, legs: 0x8a2a2a, arms: 0xf4f4ee, hair: 0x2a2018 },
+    ],
     rallyTarget: 10,         // échanges de suite pour gagner la récompense
     rallyReward: 100,        // récompense (€)
     racketColor: 0xd84a2a,   // cadre de la raquette
