@@ -465,6 +465,7 @@ export const CONFIG = {
     ballMinBounce: 0.6,      // vitesse verticale mini (m/s) : en dessous, la balle ne rebondit plus
     ballRestTime: 1.6,       // temps (s) où la balle immobile reste au sol avant de disparaître
     ballMaxBounceHeight: 1.2, // hauteur max du 1er rebond (m) : jamais plus haut que l'émission
+    swingTime: 0.34,         // durée du coup de raquette (s) : joueur et PNJ
     rallyTarget: 10,         // échanges de suite pour gagner la récompense
     rallyReward: 100,        // récompense (€)
     racketColor: 0xd84a2a,   // cadre de la raquette

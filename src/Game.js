@@ -285,6 +285,9 @@ export class Game {
     this.racket = buildRacketViewModel(); // raquette view model (sur les courts de tennis)
     this.camera.add(this.racket);
     this.racket.visible = false;
+    // Pose de repos de la raquette du joueur + animation du coup (swing)
+    this.racketBase = { pos: this.racket.position.clone(), rot: this.racket.rotation.clone() };
+    this.racketSwing = 0; // temps restant du coup de raquette du joueur (s), 0 = repos
     this.debugCamera = new DebugCamera(this.canvas, this.camera);
 
     // PNJ : répartis sur des chemins différents de l'île, départ aléatoire
@@ -942,6 +945,8 @@ export class Game {
     this.wasInChapel = inChapel;
     this.updateTennisBalls(delta); // mini-jeu tennis : balles en vol
     this.updateTennisNpc(delta); // PNJ tennis : oscille latéralement (±1 m, lent)
+    this.updateRacketSwing(delta); // coup de raquette du joueur (view model)
+    this.updateNpcRacketSwing(delta); // coup de raquette du PNJ tennis
     if (this.vehicle) {
       this.player.group.position.set(this.vehicle.pos.x, this.vehicle.pos.y, this.vehicle.pos.z);
       // Sur le jetski on voit le joueur assis sur la selle ; ailleurs il reste caché (FPS)
@@ -1436,7 +1441,10 @@ export class Game {
     this.tennisNpcT = 0;
     // filet de la cellule du PNJ : un échange n'est validé que si la balle passe AU-DESSUS
     this.tennisNet = { cx: pl.cx, cz: pl.cz, yaw: pl.yaw, y: pl.y, lzNet, halfW: (CONFIG.tennis.courtW + 2 * 0.914) / 2 + 0.1 };
-    addRacket(npc.humanoid, CONFIG.tennis.racketColor); // raquette à la main droite
+    // raquette à la main droite + pose de repos pour l'animation du renvoi
+    this.npcRacket = addRacket(npc.humanoid, CONFIG.tennis.racketColor);
+    this.npcRacketBase = { pos: this.npcRacket.position.clone(), rot: this.npcRacket.rotation.clone() };
+    this.npcSwing = 0; // temps restant du coup de raquette du PNJ (s), 0 = repos
     npc.sound = this.sound;
     this.npcs.push(npc);
     this.tennisNpc = npc;
@@ -1467,7 +1475,60 @@ export class Game {
     const from = this.camera.position.clone().addScaledVector(dir, 1.0);
     from.y -= 0.15;
     this.spawnBall(from, dir, t.ballSpeed, 3.6, 'player'); // lob : passe au-dessus du filet et retombe sur le PNJ
+    this.swingRacket(); // coup de raquette du joueur
     this.sound.shoot(0.25, 0); // "paf" de la balle
+  }
+
+  // --- Animation de la raquette (coup du joueur, renvoi du PNJ) ---
+
+  // Courbe du coup : t = 0 -> 1 sur la durée du swing, renvoie l'avancement p
+  // (< 0 = armé, la raquette part derrière ; 0 = repos ; 1 = fin de la frappe)
+  racketSwingCurve(t) {
+    const ease = (u) => u * u * (3 - 2 * u); // smoothstep
+    if (t < 0.22) return -0.35 * ease(t / 0.22);                 // armé (court)
+    if (t < 0.5) return -0.35 + 1.35 * ease((t - 0.22) / 0.28);  // frappe (rapide)
+    return 1 - ease((t - 0.5) / 0.5);                            // retour au repos
+  }
+
+  // Applique l'avancement p à une raquette, autour de sa pose de repos `base`
+  poseRacket(racket, base, p, amp = 1) {
+    racket.position.set(
+      base.pos.x - 0.30 * amp * p,                                          // balaie de droite à gauche
+      base.pos.y + amp * (0.06 * Math.max(0, -p) - 0.05 * Math.max(0, p)),  // monte à l'armé, descend à la frappe
+      base.pos.z + amp * (0.04 * Math.max(0, -p) - 0.13 * Math.max(0, p)),  // part derrière puis pousse devant
+    );
+    racket.rotation.set(
+      base.rot.x + 0.35 * amp * p, // la tête descend vers l'avant
+      base.rot.y - 0.45 * amp * p, // le tamis se ferme vers la balle
+      base.rot.z + 1.10 * amp * p, // balayage
+    );
+  }
+
+  swingRacket() { this.racketSwing = CONFIG.tennis.swingTime; } // le joueur frappe la balle
+  swingNpcRacket() { this.npcSwing = CONFIG.tennis.swingTime; } // le PNJ renvoie la balle
+
+  // Coup du joueur (raquette view model) : appelé à chaque frame
+  updateRacketSwing(delta) {
+    const dur = CONFIG.tennis.swingTime;
+    if (this.racketSwing > 0) this.racketSwing = Math.max(0, this.racketSwing - delta);
+    const t = this.racketSwing > 0 ? 1 - this.racketSwing / dur : 1; // 0 -> 1 (1 = repos)
+    this.poseRacket(this.racket, this.racketBase, this.racketSwingCurve(t));
+  }
+
+  // Coup du PNJ : sa raquette balaie et son bras droit accompagne le mouvement
+  updateNpcRacketSwing(delta) {
+    if (!this.npcRacket || !this.npcRacketBase) return;
+    const dur = CONFIG.tennis.swingTime;
+    if (this.npcSwing > 0) this.npcSwing = Math.max(0, this.npcSwing - delta);
+    const t = this.npcSwing > 0 ? 1 - this.npcSwing / dur : 1;
+    const p = this.racketSwingCurve(t);
+    this.poseRacket(this.npcRacket, this.npcRacketBase, p, 0.75);
+    const h = this.tennisNpc && this.tennisNpc.humanoid;
+    if (h && h.armR && h.links) { // bras : en arrière à l'armé, vers l'avant à la frappe
+      h.armR.rotation.x = -0.85 * p;
+      h.armR.rotation.z = -0.5 * p;
+      for (const [part, shell] of h.links) shell.rotation.copy(part.rotation); // outline synchronisé
+    }
   }
 
   // Le PNJ tennis oscille lentement d'un mètre à droite/gauche (perpendiculaire au filet)
@@ -1582,6 +1643,7 @@ export class Game {
             b.bounces = 0; // nouveau coup : les rebonds repartent de zéro
             b.mesh.position.copy(np); b.mesh.position.y += 1.2; // repart de la raquette du PNJ
             b.bounceCap = this.bounceCapAt(p.x, p.y, p.z);
+            this.swingNpcRacket(); // coup de raquette du PNJ
           }
         } else if (b.owner === 'pnj' && this.player.alive) {
           const pp = this.player.group.position;
@@ -1596,6 +1658,7 @@ export class Game {
             b.bounces = 0;
             b.mesh.position.copy(this.camera.position);
             b.bounceCap = this.bounceCapAt(p.x, p.y, p.z);
+            this.swingRacket(); // le joueur renvoie la balle d'un coup de raquette
           }
         }
       }
