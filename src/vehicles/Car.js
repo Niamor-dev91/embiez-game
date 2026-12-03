@@ -4,6 +4,7 @@ import { CONFIG } from '../config.js';
 import { Input } from '../utils/Input.js';
 import { resolveCollisions } from '../utils/Collisions.js';
 import { addOutline } from '../utils/Outline.js';
+import { initVehicleHealth } from './VehicleHealth.js';
 
 // Pick-up low-poly façon XIII (1re mission) : capot long + calandre + phares,
 // cabine vitrée, benne ouverte, pare-chocs, 4 grosses roues.
@@ -20,6 +21,7 @@ export class Car {
     this.speed = 0;
     this.waterTime = 0;  // temps cumulé dans l'eau
     this.broken = false; // panne (après waterPanneTime secondes dans l'eau)
+    initVehicleHealth(this); // PV du véhicule (fumée, feu, panne à 0)
     this.pitch = 0;      // inclinaison terrain (montée/descente)
     this.roll = 0;       // inclinaison latérale (devers)
     this.group = new THREE.Group();
@@ -142,6 +144,7 @@ export class Car {
     this.speed = 0;
     this.waterTime = 0;
     this.broken = false;
+    initVehicleHealth(this);
     this.pitch = 0;
     this.roll = 0;
     this.group.position.set(this.park.x, this.ground.heightAt(this.park.x, this.park.z), this.park.z);
@@ -150,6 +153,7 @@ export class Car {
 
   update(delta, alive = true) {
     const v = CONFIG.vehicle;
+    if (this.dead) alive = false; // véhicule en panne à 0 PV : ne roule plus
     const groundY = this.ground.heightAt(this.pos.x, this.pos.z);
 
     // --- Panne si la voiture reste trop longtemps dans l'eau ---

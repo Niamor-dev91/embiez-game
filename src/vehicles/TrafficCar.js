@@ -6,6 +6,7 @@ import { resolveCollisions } from '../utils/Collisions.js';
 import { Input } from '../utils/Input.js';
 
 import { addOutline } from '../utils/Outline.js';
+import { initVehicleHealth } from './VehicleHealth.js';
 
 import { mulberry32 } from '../utils/random.js';
 
@@ -52,6 +53,7 @@ export class TrafficCar {
     this.type = 'car';
     this.label = 'la voiture';
     this.hijacked = false;   // true quand le joueur conduit celle-ci
+    initVehicleHealth(this); // PV du véhicule (fumée, feu, panne à 0)
     this.interactDistance = CONFIG.vehicle.interactDistance;
     this.cameraDistance = CONFIG.vehicle.cameraDistance;
     this.driverView = true;  // vue FPV conducteur
@@ -152,6 +154,7 @@ export class TrafficCar {
     const t = CONFIG.traffic;
     const v = CONFIG.vehicle;
     const pts = this.road.points;
+    if (this.dead) alive = false; // en panne à 0 PV : ne roule plus
 
     if (this.hijacked) {
       // --- Conduite par le joueur (même modèle arcade que la voiturette) ---
@@ -176,9 +179,11 @@ export class TrafficCar {
       }
     } else {
       // --- Avance en arc-length, demi-tour aux extrémités ---
-      this.s += this.dir * t.speed * delta;
-      if (this.s >= this.total) { this.s = 2 * this.total - this.s; this.dir = -1; }
-      else if (this.s <= 0) { this.s = -this.s; this.dir = 1; }
+      if (!this.dead) {
+        this.s += this.dir * t.speed * delta;
+        if (this.s >= this.total) { this.s = 2 * this.total - this.s; this.dir = -1; }
+        else if (this.s <= 0) { this.s = -this.s; this.dir = 1; }
+      }
 
       // Segment contenant s (on avance/recule depuis le dernier index connu)
       const cum = this.cum;
@@ -192,7 +197,7 @@ export class TrafficCar {
       this.pos.z = a[1] + (b[1] - a[1]) * tt;
       const yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
       this.group.rotation.y = yaw;
-      this.speed = t.speed * this.dir; // pour la rotation des roues
+      this.speed = this.dead ? 0 : t.speed * this.dir; // pour la rotation des roues
     }
 
     // --- Sol + pente (même logique que la voiturette) ---

@@ -16,6 +16,7 @@ import { Npc, pickRoads, pickPoliceRoads, pickClientRoad, nearestRoadPoint, find
 import { loadPnjModels } from './npc/GltfModels.js';
 import { Car } from './vehicles/Car.js';
 import { TrafficCar, pickTrafficRoads } from './vehicles/TrafficCar.js';
+import { initVehicleHealth, damageVehicle, updateVehicleFx } from './vehicles/VehicleHealth.js';
 import { Boat, dockSpots } from './vehicles/Boat.js';
 import { findField, Horse } from './world/Animals.js';
 
@@ -323,6 +324,11 @@ export class Game {
       new TrafficCar(this.scene, this.ground, colliders, r, CONFIG.traffic.colors[i % CONFIG.traffic.colors.length], 500 + i)
     );
 
+    // Lumière partagée pour les véhicules en feu (placée sur l'épave par updateVehicleFx)
+    this.fireLight = new THREE.PointLight(0xff6622, 0, 16, 1.4);
+    this.fireLight.position.set(0, 2, 0);
+    this.scene.add(this.fireLight);
+
     // Bateaux amarrés aux pontons du port (voilier, moteur, jetski)
     const spots = dockSpots(CONFIG.boat.dockCount, this.ground, s);
     const docks = CONFIG.boat.types.map((t, i) => ({ ...spots[i], type: t, lisere: t === 'jetski' ? CONFIG.boat.colors.jetskiLisere : undefined }));
@@ -576,6 +582,7 @@ export class Game {
     this.car.reset();
     this.heliVehicle.reset();
     for (const b of this.boats) b.reset();
+    for (const tc of this.traffic) initVehicleHealth(tc); // PV des voitures de trafic remis à 15
     for (const h of this.horses) h.reset(); // chevaux remis au départ du circuit
     this.spawnClient();
     this.mission = { active: false, timeLeft: 0, done: false };
@@ -1119,7 +1126,8 @@ export class Game {
         } else if (this.revolver.tryShoot()) { // consomme une balle (6 max), rechargement auto si vide
           this.sound.shoot(); // coup de feu du joueur
           this.fireCooldown = CONFIG.weapon.revolver.cooldown;
-          const target = this.player.shoot(this.npcs, this.camera, this.heli);
+          const target = this.player.shoot(this.npcs, this.camera, this.heli, this.vehicles,
+            (v) => damageVehicle(v, 1, this)); // chaque balle = -1 PV au véhicule touché
           if (target && !target.isHelicopter) {
             // Toucher un PNJ alerte les policiers ET rend le joueur recherché
             // -> l'hélicoptère de police intervient
@@ -1202,6 +1210,7 @@ export class Game {
               if (npc.carHitCooldown <= 0) {
                 npc.takeDamage(CONFIG.combat.damagePerShot, drivenCar.pos);
                 npc.carHitCooldown = CONFIG.vehicle.npcHitCooldown;
+                damageVehicle(drivenCar, 1, this); // la voiture encaisse aussi (-1 PV)
               }
               resolveCircleVsCircle(
                 npc.group.position,
@@ -1253,13 +1262,23 @@ export class Game {
             if (npc.carHitCooldown <= 0) {
               npc.takeDamage(CONFIG.combat.damagePerShot, tc.pos);
               npc.carHitCooldown = CONFIG.vehicle.npcHitCooldown;
+              damageVehicle(tc, 1, this); // la voiture de trafic encaisse aussi (-1 PV)
             }
             // les deux se repoussent (la voiture cède, le PNJ aussi)
             resolveCircleVsCircle(tc.pos, tc.radius, npc.group.position, CONFIG.npc.radius);
             resolveCircleVsCircle(npc.group.position, CONFIG.npc.radius, tc.pos, tc.radius);
           }
         }
-        if (!this.vehicle) resolveCircleVsCircle(tc.pos, tc.radius, this.car.pos, CONFIG.vehicle.radius);
+        if (!this.vehicle
+          && Math.hypot(tc.pos.x - this.car.pos.x, tc.pos.z - this.car.pos.z) < tc.radius + CONFIG.vehicle.radius) {
+          resolveCircleVsCircle(tc.pos, tc.radius, this.car.pos, CONFIG.vehicle.radius);
+          // --- Collision voiture de trafic <-> voiturette garée : -1 PV chacune ---
+          if (tc.hitCooldown <= 0 && this.car.hitCooldown <= 0) {
+            damageVehicle(tc, 1, this);
+            damageVehicle(this.car, 1, this);
+            tc.hitCooldown = this.car.hitCooldown = CONFIG.vehicle.collisionHitCooldown;
+          }
+        }
         // --- Collisions voiture de trafic <-> voiture de trafic ---
         for (let j = i + 1; j < this.traffic.length; j++) {
           const o = this.traffic[j];
@@ -1267,12 +1286,22 @@ export class Game {
           if (Math.hypot(tc.pos.x - o.pos.x, tc.pos.z - o.pos.z) < tc.radius + o.radius) {
             resolveCircleVsCircle(tc.pos, tc.radius, o.pos, o.radius);
             resolveCircleVsCircle(o.pos, o.radius, tc.pos, tc.radius);
+            if (tc.hitCooldown <= 0 && o.hitCooldown <= 0) { // -1 PV chacune
+              damageVehicle(tc, 1, this);
+              damageVehicle(o, 1, this);
+              tc.hitCooldown = o.hitCooldown = CONFIG.vehicle.collisionHitCooldown;
+            }
           }
         }
         // --- Collision voiture de trafic <-> voiture conduite par le joueur ---
         if (drivenCar && Math.hypot(tc.pos.x - drivenCar.pos.x, tc.pos.z - drivenCar.pos.z) < tc.radius + drivenCar.radius) {
           resolveCircleVsCircle(tc.pos, tc.radius, drivenCar.pos, drivenCar.radius);
           resolveCircleVsCircle(drivenCar.pos, drivenCar.radius, tc.pos, tc.radius);
+          if (tc.hitCooldown <= 0 && drivenCar.hitCooldown <= 0) { // -1 PV chacune
+            damageVehicle(tc, 1, this);
+            damageVehicle(drivenCar, 1, this);
+            tc.hitCooldown = drivenCar.hitCooldown = CONFIG.vehicle.collisionHitCooldown;
+          }
         }
       }
       // Son continu : moteur de la voiture quand on conduit (pitch = vitesse)
@@ -1300,6 +1329,9 @@ export class Game {
     }
     // Les voitures de circulation avancent dans TOUS les modes (même debug F8)
     for (const tc of this.traffic) if (tc !== this.vehicle) tc.update(delta); // la pilotée est mise à jour via this.vehicle
+    // Fumée blanche (<10 PV) / noire (<5 PV) / feu (0 PV) de tous les véhicules
+    this.fireLight.intensity = 0;
+    for (const v of this.vehicles) updateVehicleFx(v, delta, this.fireLight);
     this.updateHud();
   }
 

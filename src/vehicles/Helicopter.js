@@ -7,6 +7,7 @@ import { Input } from '../utils/Input.js';
 import { resolveCollisions } from '../utils/Collisions.js';
 
 import { buildHeliMesh } from './PoliceHelicopter.js';
+import { initVehicleHealth } from './VehicleHealth.js';
 
 // Hélicoptère CIVIL pilotable par le joueur (même mesh que l'hélicoptère de
 // police, sans gyrophare). Posé en haut d'une colline (findHilltop).
@@ -39,6 +40,8 @@ export class Helicopter {
     this.spot = spot; // {x, z} en haut de la colline
     this.speed = 0;   // vitesse horizontale (m/s)
     this.vy = 0;      // vitesse verticale (m/s)
+    initVehicleHealth(this); // PV du véhicule (fumée, feu, panne à 0)
+    this.hitRadius = 3.6;
     const built = buildHeliMesh(CONFIG.heli.colors);
     this.group = built.group;
     this.rotor = built.rotor;
@@ -71,6 +74,7 @@ export class Helicopter {
     this.speed = 0;
     this.falling = false; // chute en cours si on quitte l'hélico en l'air
     this.vy = 0;
+    initVehicleHealth(this);
     this.group.position.set(
       this.spot.x,
       this.ground.heightAt(this.spot.x, this.spot.z) + 1.2, // patins au sol
@@ -81,6 +85,7 @@ export class Helicopter {
 
   update(delta, alive = true) {
     const h = CONFIG.heli;
+    if (this.dead) { alive = false; this.startFall(); } // en panne à 0 PV : chute si en l'air
     if (alive) {
       // --- Avant / arrière ---
       let throttle = 0;

@@ -5,6 +5,7 @@ import { Input } from '../utils/Input.js';
 import { addOutline } from '../utils/Outline.js';
 import osmData from '../world/data/embiez-osm.js';
 import { buildHans350 } from './Hans350.js';
+import { initVehicleHealth } from './VehicleHealth.js';
 
 // Bateaux utilisables au port : voilier, bateau à moteur ou jetski (type).
 // Conduite sur l'eau (ZQSD comme la voiture) ; le bateau s'ARRÊTE au
@@ -122,6 +123,8 @@ export class Boat {
     this.type = dock.type; // 'voilier' | 'moteur' | 'jetski'
     this.lisereColor = dock.lisere || CONFIG.boat.colors.lisere; // liseré overridable par amarrage (vert/rouge/jaune)
     this.speed = 0;
+    initVehicleHealth(this); // PV du véhicule (fumée, feu, panne à 0)
+    this.hitRadius = 2.6;
     this.group = new THREE.Group();
     this.group.rotation.order = 'YXZ'; // yaw + pitch local (cabrage)
     this.pitch = 0;
@@ -538,6 +541,7 @@ export class Boat {
     this.speed = 0;
     this.pitch = 0;
     this.prevSpeed = 0;
+    initVehicleHealth(this);
     this.group.position.set(this.dock.x, this.floatY, this.dock.z);
     this.group.rotation.y = this.dock.yaw;
     this.group.rotation.x = 0;
@@ -545,6 +549,7 @@ export class Boat {
 
   update(delta, alive = true) {
     const v = CONFIG.boat;
+    if (this.dead) alive = false; // en panne à 0 PV : ne bouge plus
     const maxF = v.maxSpeed[this.type];
     const maxR = v.maxReverseSpeed[this.type];
     const turn = v.turnSpeed[this.type];

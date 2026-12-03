@@ -145,6 +145,11 @@ export const CONFIG = {
     waterPanneTime: 3,        // secondes dans l'eau avant la panne (s)
     npcHitCooldown: 1,       // secondes entre deux pertes de PV (voiture vs PNJ)
     tiltSpeed: 10,           // vitesse de lissage de l'inclinaison sur le terrain
+    // --- PV des véhicules ---
+    maxHp: 15,               // PV de départ de chaque véhicule
+    smokeWhiteBelow: 10,     // fumée blanche quand hp < 10
+    smokeBlackBelow: 5,      // fumée noire quand hp < 5 (et feu à 0)
+    collisionHitCooldown: 0.6, // idem entre deux pertes de PV par collision (s)
   },
 
   // --- Hélicoptère civil pilotable (posé en haut d'une colline) ---

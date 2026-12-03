@@ -42,8 +42,9 @@ export class Player {
   }
 
   // Tir hitscan depuis la caméra vers l'avant ; cibles = PNJ + hélicoptère de
-  // police s'il est actif. Renvoie la cible touchée (PNJ ou hélico), ou null.
-  shoot(npcs, camera, heli = null) {
+  // police s'il est actif + véhicules (chaque balle leur enlève 1 PV via
+  // onVehicleHit). Renvoie la cible touchée (PNJ ou hélico), ou null.
+  shoot(npcs, camera, heli = null, vehicles = null, onVehicleHit = null) {
     const c = CONFIG.combat;
     const origin = camera.position;
     const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
@@ -60,10 +61,21 @@ export class Player {
         radius: CONFIG.policeHeli.targetRadius,
       });
     }
+    if (vehicles) {
+      for (const v of vehicles) {
+        if (!v || v.hp === undefined || v.hp <= 0) continue; // épaves ignorées
+        targets.push({
+          vehicle: v,
+          pos: { x: v.pos.x, y: v.pos.y + 0.9, z: v.pos.z },
+          radius: v.hitRadius || 2.2,
+        });
+      }
+    }
     const hit = fireHitscan(origin, dir, targets, c.targetRadius, c.playerFireRange);
     if (hit) {
       if (hit.npc) hit.npc.takeDamage(c.damagePerShot, this.group.position);
       else if (hit.heli) hit.heli.takeDamage(c.damagePerShot);
+      else if (hit.vehicle && onVehicleHit) onVehicleHit(hit.vehicle); // -1 PV au véhicule
     }
     return hit ? hit.npc || hit.heli : null;
   }
