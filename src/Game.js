@@ -12,11 +12,12 @@ import { TennisCourts } from './world/TennisCourts.js';
 import { Player } from './player/Player.js';
 import { PlayerCamera } from './player/PlayerCamera.js';
 import { Revolver, buildRacketViewModel } from './player/Revolver.js';
+import { Bazooka } from './player/Bazooka.js';
 import { Npc, pickRoads, pickPoliceRoads, pickClientRoad, nearestRoadPoint, findSmallIsland } from './npc/Npc.js';
 import { loadPnjModels } from './npc/GltfModels.js';
 import { Car } from './vehicles/Car.js';
 import { TrafficCar, pickTrafficRoads } from './vehicles/TrafficCar.js';
-import { initVehicleHealth, damageVehicle, updateVehicleFx } from './vehicles/VehicleHealth.js';
+import { initVehicleHealth, damageVehicle, updateVehicleFx, getSmokeTexture } from './vehicles/VehicleHealth.js';
 import { Boat, dockSpots } from './vehicles/Boat.js';
 import { findField, Horse } from './world/Animals.js';
 
@@ -25,7 +26,7 @@ import { PoliceHelicopter } from './vehicles/PoliceHelicopter.js';
 import { Helicopter, findHilltop } from './vehicles/Helicopter.js';
 import { DebugCamera } from './utils/DebugCamera.js';
 import { Input, pollGamepad } from './utils/Input.js';
-import { resolveCircleVsCircle, attachSpatialIndex } from './utils/Collisions.js';
+import { resolveCircleVsCircle, attachSpatialIndex, resolveCollisions } from './utils/Collisions.js';
 import { setJetskiPose, addRacket } from './utils/Humanoid.js';
 
 import { addOutline } from './utils/Outline.js';
@@ -55,6 +56,8 @@ export class Game {
     this.lastHud = '';
     this.vehicle = null; // véhicule actif (car ou boat), null = à pied
     this.eHeld = false;  // détection de front montant pour la touche E
+    this.bHeld = false;  // idem touche B (achat bazooka chez le vendeur)
+    this.tHeld = false;  // idem touche T (achat roquette chez le vendeur)
     this.inChapel = false;    // joueur dans la chapelle Sainte-Cécile
     this.wasInChapel = false; // pour détecter l'entrée (soin des PV)
     this.weapon = 'fist';         // arme courante au depart : mains nues ('revolver' | 'fist')
@@ -285,6 +288,11 @@ export class Game {
     this.player.group.visible = false; // FPS : le perso est caché, l'arme = view model revolver
     this.playerCamera = new PlayerCamera(this.canvas, this.camera, this.player, this.ground);
     this.revolver = new Revolver(this.scene, this.camera); // view model attaché à la caméra
+    this.bazooka = new Bazooka(this.scene, this.camera);   // view model bazooka (acheté à la boutique)
+    this.bazooka.group.visible = false;
+    this.rockets = [];        // roquettes en vol [{ mesh, vel, life }]
+    this.explosionFx = null;  // pool de particules d'explosion (créé à la volée)
+    this.explosionLightT = 0; // temps restant de flash lumineux d'explosion
     this.racket = buildRacketViewModel(); // raquette view model (sur les courts de tennis)
     this.camera.add(this.racket);
     this.racket.visible = false;
@@ -329,12 +337,15 @@ export class Game {
     this.fireLight.position.set(0, 2, 0);
     this.scene.add(this.fireLight);
 
-    // Bateaux amarrés aux pontons du port (voilier, moteur, jetski)
-    const spots = dockSpots(CONFIG.boat.dockCount, this.ground, s);
-    const docks = CONFIG.boat.types.map((t, i) => ({ ...spots[i], type: t, lisere: t === 'jetski' ? CONFIG.boat.colors.jetskiLisere : undefined }));
-    for (const e of CONFIG.boat.dockExtra) { // 3 voiliers blancs à liseré vert/rouge/jaune sur les quais suivants
-      docks.push({ ...spots[docks.length], type: e.type, lisere: e.lisere });
-    }
+    // Bateaux amarrés à cul aux pontons : jetskis sur les petits pontons,
+    // bateaux à moteur côté terre, voiliers au bout des pontons (côté large) ;
+    // liseré différent pour chaque bateau (palette en config), Hans 350 à part.
+    const spots = dockSpots(this.ground, s);
+    const pal = CONFIG.boat.liserePalette;
+    const docks = spots.map((sp, i) => ({
+      ...sp,
+      lisere: sp.type === 'jetski' ? CONFIG.boat.colors.jetskiLisere : pal[i % pal.length],
+    }));
     for (const f of (CONFIG.boat.dockFixed || [])) docks.push({ x: f.x, z: f.z, yaw: f.yaw, type: f.type }); // Hans 350, bassin d'entrée du port
     this.boats = docks.map((d) => new Boat(this.scene, this.ground, d));
     console.log('[Boats] ' + this.boats.length + ' bateaux amarrés : '
@@ -558,6 +569,9 @@ export class Game {
     if (this.vehicle) this.exitVehicle();
     this.player.respawn();   // retour au spawn, PV max
     this.revolver.reset();   // chargeur plein + stock de balles max
+    this.bazooka.reset();    // bazooka plus possédé après un KO
+    for (const r of this.rockets) this.scene.remove(r.mesh); // roquettes en vol effacées
+    this.rockets = [];
     this.weapon = 'fist';      // arme de départ : mains nues
     this.closeWeaponUi(false);
     this.wanted = false;
@@ -729,6 +743,227 @@ export class Game {
     this.player.armor = s.armor;
     this.notice = 'Gilet pare-balles acheté ! 🛡 ' + s.armor + ' (' + this.player.money + ' € restants)';
     this.noticeTimer = 4;
+  }
+
+  // Le joueur est assez proche du vendeur pour acheter (E / B / T)
+  nearShopKeeper() {
+    if (!this.shop) return false;
+    const kp = this.shop.keeper.group.position;
+    return Math.hypot(this.player.group.position.x - kp.x, this.player.group.position.z - kp.z)
+      < CONFIG.shop.interactDistance;
+  }
+
+  // Indique au joueur la direction de la dame (client mission pastis) — 8 secteurs
+  clientDirectionHint() {
+    const c = this.client.group.position;
+    const sp = CONFIG.player.spawn;
+    let a = Math.atan2(c.z - sp.z, c.x - sp.x); // 0 = est, croissant vers le sud
+    if (a < 0) a += Math.PI * 2;
+    const dirs = ['est', 'sud-est', 'sud', 'sud-ouest', 'ouest', 'nord-ouest', 'nord', 'nord-est'];
+    return dirs[Math.round(a / (Math.PI / 4)) % 8];
+  }
+
+  // Achat du bazooka (touche B près du vendeur) : 1000 €, 5 roquettes offertes
+  buyBazooka() {
+    const s = CONFIG.shop;
+    if (this.player.hasBazooka) {
+      this.notice = 'Bazooka déjà acheté ! 🚀 (' + this.bazooka.rockets + ' roquettes restantes — T pour en racheter)';
+      this.noticeTimer = 4;
+      return;
+    }
+    if (this.player.money < s.bazookaPrice) {
+      this.notice = 'Pas assez d\'€ pour le bazooka ! (' + this.player.money + ' € / ' + s.bazookaPrice + ' €) — la dame qui veut le pastis est au ' + this.clientDirectionHint() + ' ! 🍾';
+      this.noticeTimer = 5;
+      return;
+    }
+    this.player.money -= s.bazookaPrice;
+    this.player.hasBazooka = true;
+    this.bazooka.rockets = CONFIG.weapon.bazooka.rockets; // 5 roquettes offertes
+    this.notice = 'Bazooka acheté ! 🚀 ' + this.bazooka.rockets + ' roquettes (' + this.player.money + ' € restants)';
+    this.noticeTimer = 4;
+  }
+
+  // Achat d'une roquette (touche T près du vendeur) : 100 € l'unité
+  buyRocket() {
+    const s = CONFIG.shop;
+    if (!this.player.hasBazooka) {
+      this.notice = 'Il te faut d\'abord le bazooka ! (touche B, ' + s.bazookaPrice + ' €) 🚀';
+      this.noticeTimer = 4;
+      return;
+    }
+    if (this.bazooka.rockets >= CONFIG.weapon.bazooka.maxRockets) {
+      this.notice = 'Stock de roquettes au max (' + CONFIG.weapon.bazooka.maxRockets + ') 🚀';
+      this.noticeTimer = 3;
+      return;
+    }
+    if (this.player.money < s.rocketPrice) {
+      this.notice = 'Pas assez d\'€ pour une roquette ! (' + this.player.money + ' € / ' + s.rocketPrice + ' €) — la dame qui veut le pastis est au ' + this.clientDirectionHint() + ' ! 🍾';
+      this.noticeTimer = 5;
+      return;
+    }
+    this.player.money -= s.rocketPrice;
+    this.bazooka.addRocket();
+    this.notice = 'Roquette achetée ! 🚀 ' + this.bazooka.rockets + ' en stock (' + this.player.money + ' € restants)';
+    this.noticeTimer = 3;
+  }
+
+  // --- Roquettes du bazooka ---
+
+  // Lance une roquette depuis la caméra, dans la direction du tir
+  fireRocket() {
+    const b = CONFIG.weapon.bazooka;
+    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
+    const o = this.camera.position;
+    const g = new THREE.Group();
+    const tube = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.06, 0.06, 0.7, 10),
+      new THREE.MeshLambertMaterial({ color: b.colors.tube })
+    );
+    tube.rotation.x = Math.PI / 2;
+    const nose = new THREE.Mesh(
+      new THREE.ConeGeometry(0.06, 0.16, 10),
+      new THREE.MeshLambertMaterial({ color: b.colors.nose })
+    );
+    nose.rotation.x = -Math.PI / 2;
+    nose.position.z = -0.43;
+    g.add(tube, nose);
+    addOutline(g, 1.15, b.colors.outline);
+    g.position.set(o.x + dir.x * 0.6, o.y + dir.y * 0.6 - 0.1, o.z + dir.z * 0.6);
+    this.scene.add(g);
+    this.rockets.push({
+      mesh: g,
+      vel: { x: dir.x * b.speed, y: dir.y * b.speed, z: dir.z * b.speed },
+      life: b.range / b.speed,
+    });
+  }
+
+  // Avance les roquettes en vol, détecte les impacts, fait exploser
+  updateRockets(delta) {
+    const b = CONFIG.weapon.bazooka;
+    const half = this.ground.size / 2;
+    for (let i = this.rockets.length - 1; i >= 0; i--) {
+      const r = this.rockets[i];
+      r.life -= delta;
+      const p = r.mesh.position;
+      p.x += r.vel.x * delta;
+      p.y += r.vel.y * delta;
+      p.z += r.vel.z * delta;
+      r.mesh.lookAt(p.x + r.vel.x, p.y + r.vel.y, p.z + r.vel.z);
+      let boom = r.life <= 0;
+      if (!boom && this.ground.heightAt(p.x, p.z) >= p.y) boom = true; // sol / mer
+      if (!boom && (Math.abs(p.x) > half || Math.abs(p.z) > half)) boom = true; // limites du monde
+      if (!boom) { // bâtiments / arbres
+        const tp = { x: p.x, y: p.y, z: p.z };
+        resolveCollisions(tp, 0.25, this.colliders);
+        if (Math.abs(tp.x - p.x) > 0.01 || Math.abs(tp.z - p.z) > 0.01) boom = true;
+      }
+      if (!boom) { // PNJ
+        for (const n of this.npcs) {
+          if (n.hp <= 0) continue;
+          const np = n.group.position;
+          if (Math.hypot(np.x - p.x, np.y + 1 - p.y, np.z - p.z) < 0.9) { boom = true; break; }
+        }
+      }
+      if (!boom) { // véhicules
+        for (const v of this.vehicles) {
+          if (v.hp !== undefined && v.hp <= 0) continue;
+          if (Math.hypot(v.pos.x - p.x, v.pos.y + 0.9 - p.y, v.pos.z - p.z) < (v.hitRadius || 2) + 0.3) { boom = true; break; }
+        }
+      }
+      if (!boom && this.heli.state === 'active' && this.heli.hp > 0
+        && Math.hypot(this.heli.pos.x - p.x, this.heli.pos.y - p.y, this.heli.pos.z - p.z) < CONFIG.policeHeli.targetRadius + 0.5) boom = true;
+      if (boom) {
+        this.explode(p.x, p.y, p.z);
+        this.scene.remove(r.mesh);
+        this.rockets.splice(i, 1);
+      }
+    }
+  }
+
+  // Explosion d'une roquette : 15 dégâts aux PNJ / véhicules / hélico de police
+  // dans le rayon, alerte la police si un PNJ est touché, particules + flash
+  explode(x, y, z) {
+    const b = CONFIG.weapon.bazooka;
+    this.sound.crash();
+    let hitNpc = false;
+    for (const n of this.npcs) {
+      if (n.hp <= 0) continue;
+      const np = n.group.position;
+      if (Math.hypot(np.x - x, np.y + 1 - y, np.z - z) < b.explosionRadius) {
+        n.takeDamage(b.damage, { x, y, z });
+        hitNpc = true;
+      }
+    }
+    for (const v of this.vehicles) {
+      if (Math.hypot(v.pos.x - x, v.pos.y + 0.9 - y, v.pos.z - z) < b.explosionRadius + (v.hitRadius || 2)) {
+        damageVehicle(v, b.damage, this); // -15 PV au véhicule
+      }
+    }
+    if (this.heli.state === 'active' && this.heli.hp > 0
+      && Math.hypot(this.heli.pos.x - x, this.heli.pos.y - y, this.heli.pos.z - z) < b.explosionRadius + CONFIG.policeHeli.targetRadius) {
+      this.heli.takeDamage(b.damage);
+      hitNpc = true;
+    }
+    if (hitNpc) { // toucher un PNJ alerte les policiers -> le joueur devient recherché
+      for (const n of this.npcs) if (n.isPolice) n.alerted = true;
+      this.wanted = true;
+      this.wantedTimer = CONFIG.combat.wantedDuration;
+    }
+    // --- particules d'explosion (pool de sprites) ---
+    if (!this.explosionFx) {
+      const sprites = [];
+      for (let i = 0; i < 30; i++) {
+        const s = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: getSmokeTexture(), transparent: true, opacity: 0, depthWrite: false,
+        }));
+        s.visible = false;
+        this.scene.add(s);
+        sprites.push({ s, life: 0, maxLife: 1, vx: 0, vy: 0, vz: 0, size: 1, grow: 3, baseOpacity: 0.9 });
+      }
+      this.explosionFx = { sprites };
+    }
+    for (const p of this.explosionFx.sprites) {
+      p.life = p.maxLife = 0.5 + Math.random() * 0.7;
+      p.s.position.set(x, y, z);
+      const a = Math.random() * Math.PI * 2;
+      const e = (Math.random() - 0.3) * Math.PI;
+      const sp = 4 + Math.random() * 7;
+      p.vx = Math.cos(a) * Math.cos(e) * sp;
+      p.vy = Math.sin(e) * sp + 3;
+      p.vz = Math.sin(a) * Math.cos(e) * sp;
+      p.size = 0.6 + Math.random() * 0.8;
+      p.s.material.color.setHex(Math.random() < 0.5 ? 0xffaa22 : 0xdd3300);
+      p.s.material.blending = THREE.AdditiveBlending;
+      p.s.visible = true;
+    }
+    this.explosionLightT = 0.35;
+    this.explosionPos = { x, y: y + 0.5, z };
+  }
+
+  // Particules + flash lumineux de la dernière explosion
+  updateExplosionFx(delta) {
+    if (this.explosionFx) {
+      for (const p of this.explosionFx.sprites) {
+        if (p.life <= 0) continue;
+        p.life -= delta;
+        if (p.life <= 0) { p.s.visible = false; p.s.material.opacity = 0; continue; }
+        const t = 1 - p.life / p.maxLife;
+        p.s.position.x += p.vx * delta;
+        p.s.position.y += p.vy * delta;
+        p.s.position.z += p.vz * delta;
+        p.vy -= 6 * delta; // retombe
+        const size = p.size * (1 + p.grow * t);
+        p.s.scale.set(size, size, 1);
+        p.s.material.opacity = p.baseOpacity * (1 - t);
+      }
+    }
+    if (this.explosionLightT > 0) {
+      this.explosionLightT -= delta;
+      if (this.explosionPos) {
+        this.fireLight.position.set(this.explosionPos.x, this.explosionPos.y, this.explosionPos.z);
+        this.fireLight.intensity = 8 + Math.random() * 8;
+      }
+    }
   }
 
   // --- Maison achetable près du spawn ---
@@ -1123,6 +1358,16 @@ export class Game {
             this.wanted = true;
             this.wantedTimer = CONFIG.combat.wantedDuration;
           }
+        } else if (this.weapon === 'bazooka') { // lance-roquette : 15 dégâts à l'explosion
+          if (this.bazooka.tryShoot()) { // consomme une roquette
+            this.sound.shoot(0.8);
+            this.fireCooldown = CONFIG.weapon.bazooka.cooldown;
+            this.fireRocket();
+          } else {
+            this.fireCooldown = 0.3;
+            this.notice = 'Plus de roquettes ! (T près du vendeur, ' + CONFIG.shop.rocketPrice + ' €) 🚀';
+            this.noticeTimer = 2;
+          }
         } else if (this.revolver.tryShoot()) { // consomme une balle (6 max), rechargement auto si vide
           this.sound.shoot(); // coup de feu du joueur
           this.fireCooldown = CONFIG.weapon.revolver.cooldown;
@@ -1138,8 +1383,10 @@ export class Game {
         }
       }
       this.revolver.group.visible = !this.vehicle && !onTennis && !this.inChapel && this.weapon === 'revolver';
+      this.bazooka.group.visible = !this.vehicle && !onTennis && !this.inChapel && this.weapon === 'bazooka';
       this.racket.visible = !this.vehicle && onTennis; // raquette à la place du revolver sur les courts
       this.revolver.update(delta);
+      this.bazooka.update(delta);
 
       // Ramassage des pickups (munitions / pastis) au contact
       const msg = this.pickups.update(delta, this.player.group.position, this.player, this.revolver);
@@ -1172,6 +1419,14 @@ export class Game {
         }
       }
       this.eHeld = eDown;
+
+      // B / T près du vendeur de la boutique : acheter le bazooka / une roquette
+      const bDown = Input.isDown('KeyB');
+      if (bDown && !this.bHeld && this.player.alive && !this.vehicle && this.nearShopKeeper()) this.buyBazooka();
+      this.bHeld = bDown;
+      const tDown = Input.isDown('KeyT');
+      if (tDown && !this.tHeld && this.player.alive && !this.vehicle && this.nearShopKeeper()) this.buyRocket();
+      this.tHeld = tDown;
 
       // Molette souris + croix directionnelle (manette) : défilent les armes
       const wheel = Input.wheel;
@@ -1332,6 +1587,8 @@ export class Game {
     // Fumée blanche (<10 PV) / noire (<5 PV) / feu (0 PV) de tous les véhicules
     this.fireLight.intensity = 0;
     for (const v of this.vehicles) updateVehicleFx(v, delta, this.fireLight);
+    this.updateRockets(delta);      // roquettes en vol (même si le joueur est KO)
+    this.updateExplosionFx(delta);  // particules + flash de la dernière explosion
     this.updateHud();
   }
 
@@ -1444,8 +1701,14 @@ export class Game {
   }
 
   // --- Sélecteur d'armes (E maintenu + molette / D-pad / tap E tactile) ---
-  weaponSlots() { return CONFIG.weapon.slots; }
-  weaponLabel(w) { return { fist: '✊ Mains nues', revolver: '🔫 Revolver' }[w] || w; }
+  weaponSlots() { return CONFIG.weapon.slots.filter((w) => w !== 'bazooka' || this.player.hasBazooka); }
+  weaponLabel(w) {
+    return {
+      fist: '✊ Mains nues',
+      revolver: '🔫 Revolver',
+      bazooka: '🚀 Bazooka (' + this.bazooka.rockets + ' roquettes)',
+    }[w] || w;
+  }
   openWeaponUi() {
     this.weaponUiOpen = true;
     this.weaponUiSel = Math.max(0, this.weaponSlots().indexOf(this.weapon));
@@ -1498,11 +1761,14 @@ export class Game {
     } else {
       const ammoTxt = this.weapon === 'fist'
         ? '✊ Mains nues'
-        : (this.revolver.isReloading
-        ? 'RECHARGEMENT…'
-        : 'Revolver : ' + this.revolver.ammo + '/' + this.revolver.maxAmmo
-          + ' | stock ' + this.revolver.reserve + '/' + this.revolver.maxReserve
-          + (this.revolver.ammo === 0 && this.revolver.reserve === 0 ? ' VIDE !' : ''));
+        : this.weapon === 'bazooka'
+          ? '🚀 Bazooka : ' + this.bazooka.rockets + '/' + CONFIG.weapon.bazooka.maxRockets + ' roquettes'
+            + (this.bazooka.rockets === 0 ? ' VIDE !' : '')
+          : (this.revolver.isReloading
+          ? 'RECHARGEMENT…'
+          : 'Revolver : ' + this.revolver.ammo + '/' + this.revolver.maxAmmo
+            + ' | stock ' + this.revolver.reserve + '/' + this.revolver.maxReserve
+            + (this.revolver.ammo === 0 && this.revolver.reserve === 0 ? ' VIDE !' : ''));
       txt = 'PV : ' + this.player.hp + '/' + CONFIG.combat.playerHp
         + (this.player.armor > 0 ? ' 🛡' + this.player.armor : '')
         + '   |   💰 ' + this.player.money + ' €   |   ' + ammoTxt + '   |   clic ou F = tirer';
@@ -1534,6 +1800,8 @@ export class Game {
           const pd = Math.hypot(this.player.group.position.x - kp.x, this.player.group.position.z - kp.z);
           if (pd < CONFIG.shop.interactDistance) {
             txt += '   |   E : gilet pare-balles 🛡' + CONFIG.shop.armor + ' (' + CONFIG.shop.price + ' €)';
+            txt += '   |   B : bazooka 🚀 (' + CONFIG.shop.bazookaPrice + ' €' + (this.player.hasBazooka ? ', acheté' : '') + ')';
+            if (this.player.hasBazooka) txt += '   |   T : roquette (' + CONFIG.shop.rocketPrice + ' €)';
           }
         }
         if (this.house) {

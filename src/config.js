@@ -98,7 +98,7 @@ export const CONFIG = {
       damage: 1,      // dégâts par coup de poing
       cooldown: 0.4,  // secondes entre deux frappes
     },
-    slots: ['revolver', 'fist'], // armes du sélecteur (E maintenu + molette / D-pad)
+    slots: ['revolver', 'bazooka', 'fist'], // armes du sélecteur (E maintenu + molette / D-pad) ; bazooka = achetée à la boutique
     revolver: {
       ammo: 6,               // balles dans le chargeur (revolver façon XIII)
       maxReserve: 30,        // stock de balles max du joueur (réserve)
@@ -112,6 +112,23 @@ export const CONFIG = {
         outline: 0x101018,   // contour noir toon (style XIII)
       },
       viewPos: { x: 0.28, y: -0.26, z: -0.55 }, // position du view model dans la caméra
+    },
+    bazooka: {
+      rockets: 5,            // roquettes reçues à l'achat du bazooka
+      maxRockets: 10,        // stock max de roquettes
+      damage: 15,            // dégâts par roquette
+      cooldown: 1.2,         // secondes entre deux tirs
+      speed: 32,             // vitesse de la roquette (m/s)
+      range: 120,            // portée max (m) avant explosion dans le vide
+      explosionRadius: 3.5,  // rayon des dégâts de l'explosion (m)
+      kick: 0.22,            // recul du view model au tir (m)
+      colors: {
+        tube: 0x4a5d3a,      // tube vert kaki
+        dark: 0x2c3524,      // embouts
+        nose: 0xd8a020,      // ogive orange
+        outline: 0x101018,
+      },
+      viewPos: { x: 0.3, y: -0.32, z: -0.75 }, // position du view model dans la caméra
     },
   },
 
@@ -179,16 +196,18 @@ export const CONFIG = {
 
   // --- Bateaux du port (voilier, moteur, jetski) ---
   boat: {
-    types: ['voilier', 'moteur', 'jetski'],
-    dockCount: 6,            // places d'amarrage utilisées au port (3 bateaux de base + 3 voiliers colorés)
-    dockMinSpacing: 14,     // espacement min entre deux amarrages (m) : les bateaux ne se touchent pas
-    dockFixed: [             // Hans 350 amarré dans le bassin à l'entrée du port (NNE du spawn)
+    // Amarrage à cul : décalage latéral ponton -> axe du bateau (m) et
+    // demi-longueur (m) pour poser la poupe contre le ponton, proue au large
+    sternTo: {
+      voilier: { offset: 2.8, halfLen: 4.2 },
+      moteur: { offset: 2.4, halfLen: 3.0 },
+      jetski: { offset: 1.8, halfLen: 1.3 },
+    },
+    smallPierLen: 30,       // pontons plus courts que ça : jetskis uniquement
+    // Liserés des coques : une couleur différente par bateau (palette)
+    liserePalette: [0x1f6fb8, 0x2fa84a, 0xd84a2a, 0xf0c020, 0x8a2fa8, 0xe87a2a, 0x2ab8a4, 0xc22060, 0x4a5ad8, 0x6a8a20],
+    dockFixed: [            // Hans 350 amarré dans le bassin à l'entrée du port (NNE du spawn)
       { type: 'hans350', x: 68, z: -486, yaw: Math.PI }, // coque face au large (nord)
-    ],
-    dockExtra: [             // 3 voiliers supplémentaires, coques BLANCHES, liserés vert / rouge / jaune
-      { type: 'voilier', lisere: 0x2fa84a },
-      { type: 'voilier', lisere: 0xd84a2a },
-      { type: 'voilier', lisere: 0xf0c020 },
     ],
 
     maxSpeed: { voilier: 10, hans350: 11, moteur: 15, jetski: 24 }, // m/s en avant (jetski > moteur > voilier)
@@ -332,6 +351,8 @@ export const CONFIG = {
     roofColor: 0xffd23a,   // toit JAUNE PASTIS de la boutique (repérable de loin)
     price: 100,            // prix du gilet pare-balles (€)
     armor: 10,             // points de bouclier donnés par le gilet (prioritaires sur les PV)
+    bazookaPrice: 1000,    // prix du bazooka (€) — touche B près du vendeur
+    rocketPrice: 100,      // prix d'une roquette (€) — touche T près du vendeur
     interactDistance: 2.5, // distance max au vendeur pour acheter avec E (m)
     keeperColors: { body: 0x2a8a5a, head: 0xd8a880, legs: 0x2a2a2a, arms: 0x2a8a5a }, // look vendeur (vert)
   },

@@ -286,9 +286,8 @@ Le module exporte une seule fonction : buildHans350(group, opts).
    - Dans src/config.js, section boat : ajouter 'hans350' dans types et dans
      chaque table (maxSpeed ~ 12, maxReverseSpeed ~ 3, turnSpeed ~ 0.9,
      interactDistance ~ 5.5, cameraDistance ~ 17, radius ~ 5.2).
-   - Vérifier où les types sont attribués aux pontons (dock.type, probablement
-     dans Game.js via CONFIG.boat.types) pour que l'un des pontons reçoive
-     'hans350' ; ajouter 'le Hans 350' dans le getter label de Boat.
+   - Vérifier dockSpots dans Boat.js (attribution des types par ponton) et
+     ajouter 'le Hans 350' dans le getter label de Boat.
    - addOutline(this.hull, 1.06, ...) existant fonctionne tel quel (outline
      toon sur toutes les meshes ajoutées au groupe hull).
 

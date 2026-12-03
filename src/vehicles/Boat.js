@@ -12,35 +12,60 @@ import { initVehicleHealth } from './VehicleHealth.js';
 // contact de la terre ou d'un ponton (ground.heightAt >= 0 bloque).
 // Sur le jetski le joueur est visible, assis sur la selle (voir Game.js).
 
-// Cherche le point d'eau (heightAt < -0.5) le plus proche de (x, z)
-function findWaterNear(x, z, ground) {
-  for (let r = 5; r <= 100; r += 5) {
-    for (let a = 0; a < Math.PI * 2; a += Math.PI / 12) {
-      const cx = x + Math.sin(a) * r;
-      const cz = z + Math.cos(a) * r;
-      if (ground.heightAt(cx, cz) < -0.5) return { x: cx, z: cz };
-    }
-  }
-  return null;
-}
-
-// Un point d'amarrage par ponton, dans l'eau près du ponton ; les pontons
-// les plus proches de `near` (le spawn) d'abord.
-export function dockSpots(count, ground, near) {
+// Amarrage "à cul" (comme dans un vrai port) : poupe contre le ponton,
+// bateau perpendiculaire à celui-ci, proue vers le large.
+// - petits pontons (< smallPierLen) : jetskis, le long du ponton
+// - gros pontons : bateau à moteur près du bord terre, voilier au bout
+//   (côté large), chaque fois sur le bord où il y a de l'eau
+export function dockSpots(ground, near) {
   const piers = [...osmData.piers].sort((a, b) => {
     const ca = a.points[Math.floor(a.points.length / 2)];
     const cb = b.points[Math.floor(b.points.length / 2)];
     return Math.hypot(ca[0] - near.x, ca[1] - near.z) - Math.hypot(cb[0] - near.x, cb[1] - near.z);
   });
+  const bcfg = CONFIG.boat;
   const spots = [];
-  for (let i = 0; i < Math.min(count, piers.length); i++) {
-    const pier = piers[i];
-    const midI = Math.floor(pier.points.length / 2);
-    const mid = pier.points[midI];
-    const prev = pier.points[Math.max(0, midI - 1)];
-    const yaw = Math.atan2(mid[0] - prev[0], mid[1] - prev[1]);
-    const water = findWaterNear(mid[0], mid[1], ground);
-    spots.push(water ? { ...water, yaw } : { x: mid[0] + 20, z: mid[1], yaw });
+  // Pose un bateau à cul au point `at` de l'axe du ponton : poupe contre le
+  // ponton (décalage latéral side*offset), coque le long de `dir` (vers le large)
+  const moor = (at, dir, side, type) => {
+    const dims = bcfg.sternTo[type];
+    const nx = -dir[1] * side, nz = dir[0] * side;
+    const cx = at[0] + nx * dims.offset + dir[0] * dims.halfLen;
+    const cz = at[1] + nz * dims.offset + dir[1] * dims.halfLen;
+    if (ground.heightAt(cx, cz) >= -0.5) return false; // pas d'eau -> autre bord
+    spots.push({ x: cx, z: cz, yaw: Math.atan2(dir[0], dir[1]), type });
+    return true;
+  };
+  for (const pier of piers) {
+    const pts = pier.points;
+    const a = pts[0], b = pts[pts.length - 1];
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L < bcfg.smallPierLen) {
+      // petit ponton : 1 jetski le long du ponton (2 si les 2 bords sont en eau)
+      const mid = pts[Math.floor(pts.length / 2)];
+      const dir = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+      moor(mid, dir, 1, 'jetski');
+      moor(mid, dir, -1, 'jetski');
+      continue;
+    }
+    // bord terre = l'extrémité dont le prolongement (sondé jusqu'à 20 m) a le
+    // sol le plus haut ; ponton ignoré si aucun rivage détecté des deux côtés
+    const dirAB = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+    const probe = (p, sgn) => {
+      let hmax = -9;
+      for (let d = 0; d <= 20; d += 4) {
+        hmax = Math.max(hmax, ground.heightAt(p[0] + sgn * dirAB[0] * d, p[1] + sgn * dirAB[1] * d) ?? -9);
+      }
+      return hmax;
+    };
+    const hA = probe(a, -1), hB = probe(b, 1);
+    if (Math.max(hA, hB) < -0.5) continue;
+    const shore = hA >= hB ? a : b, sea = hA >= hB ? b : a;
+    const dir = [(sea[0] - shore[0]) / L, (sea[1] - shore[1]) / L];
+    // gros ponton : moteur près de la terre, voilier au bout (côté large)
+    const atTerre = [shore[0] + dir[0] * 6, shore[1] + dir[1] * 6];
+    moor(atTerre, dir, 1, 'moteur') || moor(atTerre, dir, -1, 'moteur');
+    moor(sea, dir, 1, 'voilier') || moor(sea, dir, -1, 'voilier');
   }
   return spots;
 }
