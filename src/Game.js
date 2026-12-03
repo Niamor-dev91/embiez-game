@@ -430,9 +430,14 @@ export class Game {
   // Grille spatiale (cellules de 3 m) pour ne tester que les voisins
   // (200+ PNJ -> O(n) au lieu de O(n²)).
   resolveNpcCollisions() {
-    const npcs = this.npcs;
+    // tous les PNJ visibles, y compris ceux en attente (client, vendeur, voisin)
+    const npcs = [...this.npcs];
+    if (this.client) npcs.push(this.client);
+    if (this.shop) npcs.push(this.shop.keeper);
+    if (this.house) npcs.push(this.house.neighbor);
     const n = npcs.length;
     if (n < 2) return;
+    for (const npc of npcs) npc.contact = false; // reset : decay des offsets si plus de contact
     const cell = 3;
     const r = CONFIG.npc.radius;
     const grid = new Map();
@@ -443,6 +448,15 @@ export class Game {
       if (!a) { a = []; grid.set(key, a); }
       a.push(k);
     }
+    // On ne pousse pas directement pos (la route la réécrit à chaque frame) :
+    // on accumule un offset offX/offZ, appliqué dans Npc.update après le suivi
+    // de route, avec decay pour revenir à la route quand ils se séparent.
+    const addOff = (npc, x, z) => {
+      npc.offX += x;
+      npc.offZ += z;
+      const m = Math.hypot(npc.offX, npc.offZ);
+      if (m > 2) { npc.offX *= 2 / m; npc.offZ *= 2 / m; } // plafond anti-dérive
+    };
     for (let k = 0; k < n; k++) {
       const p = npcs[k].group.position;
       if (npcs[k].hp <= 0) continue; // morts allongés : on ne les pousse pas
@@ -453,7 +467,41 @@ export class Game {
           if (!a) continue;
           for (const o of a) {
             if (o <= k) continue; // paire testée une seule fois
-            resolveCircleVsCircle(p, r, npcs[o].group.position, r);
+            const pb = npcs[o].group.position;
+            const dx = p.x - pb.x, dz = p.z - pb.z;
+            const d = Math.hypot(dx, dz);
+            const minD = r * 2;
+            if (d >= minD) continue;
+            // d ~ 0 (même point exact) : direction déterministe pour séparer quand même
+            let ux, uz;
+            if (d < 1e-6) {
+              const ang = k * 2.399963; // angle d'or : répartit les directions
+              ux = Math.cos(ang); uz = Math.sin(ang);
+            } else {
+              ux = dx / d; uz = dz / d;
+            }
+            const A = npcs[k], B = npcs[o];
+            // 1) TOUJOURS une poussée latérale (perpendiculaire à la marche de A)
+            //    + axiale : sépare en 2D quoi qu'il arrive (même route en hairpin,
+            //    routes qui se croisent...)
+            const perpX = -(A.dirZ || 1), perpZ = A.dirX || 0;
+            const side = (k + o) % 2 === 0 ? 1 : -1;
+            const pushLat = minD; // poussée pleine : séparation rapide
+            const pushAx = (minD - Math.max(d, 0.01)) / 2;
+            A.contact = true;
+            B.contact = true;
+            addOff(A, perpX * side * pushLat + ux * pushAx, perpZ * side * pushLat + uz * pushAx);
+            addOff(B, -perpX * side * pushLat - ux * pushAx, -perpZ * side * pushLat - uz * pushAx);
+            // 2) Même route ET proches en arc-length : séparation 1D le long de
+            //    la route en ajustant t (persiste, car pos est recalculée depuis t)
+            if (A.road === B.road && A.sArc !== undefined && B.sArc !== undefined) {
+              const ds = A.sArc - B.sArc;
+              if (Math.abs(ds) < minD * 2) {
+                const push = (minD - Math.abs(ds)) / 2 * (ds >= 0 ? 1 : -1);
+                if (A.segLen > 0.01) A.t = Math.max(0, Math.min(1, A.t + push / A.segLen));
+                if (B.segLen > 0.01) B.t = Math.max(0, Math.min(1, B.t - push / B.segLen));
+              }
+            }
           }
         }
       }

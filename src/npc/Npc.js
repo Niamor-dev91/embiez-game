@@ -147,6 +147,10 @@ export class Npc {
     this.alerted = false; // policier : attaque le joueur
     this.fireTimer = CONFIG.combat.policeFireInterval;
     this.carHitCooldown = 0; // anti-dégâts répétés quand la voiture reste dessus
+    this.offX = 0; this.offZ = 0; // décalage de séparation PNJ<->PNJ (persisté :
+    this.dirX = 0; this.dirZ = 1;  // direction de marche courante (pour poussée latérale)
+    // la marche le long de la route réécrit pos.x/z à chaque frame, donc une
+    // poussée directe serait annulée — on stocke l'offset et on l'applique après)
     this.sound = null;       // Sound du jeu (mis par Game) : coups de feu du policier
     this.segIndex = 0;
     this.dir = 1;
@@ -248,7 +252,14 @@ export class Npc {
     if (this.state === 'dead') return;
     if (this.state === 'wait') {
       // PNJ client d'une mission : il attend, immobile, juste calé sur le sol
-      this.group.position.y = this.ground.heightAt(this.group.position.x, this.group.position.z);
+      // (mais il subit quand même la séparation PNJ<->PNJ)
+      const pos0 = this.group.position;
+      pos0.x += this.offX;
+      pos0.z += this.offZ;
+      const offDecay0 = Math.max(0, 1 - 3 * delta);
+      this.offX *= offDecay0;
+      this.offZ *= offDecay0;
+      pos0.y = this.ground.heightAt(pos0.x, pos0.z);
       return;
     }
     const p = CONFIG.npc;
@@ -320,9 +331,28 @@ export class Npc {
       this.group.rotation.y = Math.atan2(b[0] - a[0], b[1] - a[1]);
       this.walkPhase += p.walkSpeed * delta * 2.2;
       setWalkAnimation(this.humanoid, this.walkPhase, 1);
+      // arc-length courant sur la route (pour la séparation 1D PNJ<->PNJ
+      // le long de la route : on pousse sur `t`, qui persiste à chaque frame)
+      let sArc = 0;
+      for (let i = 0; i < this.segIndex; i++) {
+        sArc += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+      }
+      this.segLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      this.sArc = sArc + this.t * this.segLen;
     }
 
+    // Direction de marche courante (utilisée pour la poussée latérale PNJ<->PNJ)
+    this.dirX = Math.sin(this.group.rotation.y);
+    this.dirZ = Math.cos(this.group.rotation.y);
+
     // --- Collisions : le joueur pousse le PNJ, puis les bâtiments ---
+    // D'abord le décalage PNJ<->PNJ (persisté, voir offX/offZ)
+    pos.x += this.offX;
+    pos.z += this.offZ;
+    // pas de decay tant qu'il y a contact (sinon la séparation s'efface pendant le croisement)
+    const offDecay = this.contact ? 1 : Math.max(0, 1 - 3 * delta);
+    this.offX *= offDecay;
+    this.offZ *= offDecay;
     if (player) {
       resolveCircleVsCircle(pos, p.radius, player.group.position, CONFIG.player.radius);
     }
