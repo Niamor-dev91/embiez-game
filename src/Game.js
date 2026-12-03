@@ -58,6 +58,22 @@ export class Game {
     this.eHeld = false;  // détection de front montant pour la touche E
     this.bHeld = false;  // idem touche B (achat bazooka chez le vendeur)
     this.tHeld = false;  // idem touche T (achat roquette chez le vendeur)
+    // Cheat "moula" : taper m-o-u-l-a au clavier (dans le jeu) ajoute 200 000 €.
+    // aussi appelable depuis la console devtools avec moula()
+    this.cheatBuffer = '';
+    window.addEventListener('keydown', (e) => {
+      // e.key (et pas e.code) : sur AZERTY, e.code suit la position physique
+      // (m = "Semicolon", a = "KeyQ"...), e.key donne la vraie lettre tapée
+      if (e.repeat || !e.key || e.key.length !== 1) return;
+      const ch = e.key.toLowerCase();
+      if (ch < 'a' || ch > 'z') return;
+      this.cheatBuffer = (this.cheatBuffer + ch).slice(-5);
+      if (this.cheatBuffer === 'moula') {
+        this.applyMoulaCheat();
+        this.cheatBuffer = '';
+      }
+    });
+    window.moula = () => this.applyMoulaCheat(); // console : moula()
     this.inChapel = false;    // joueur dans la chapelle Sainte-Cécile
     this.wasInChapel = false; // pour détecter l'entrée (soin des PV)
     this.weapon = 'fist';         // arme courante au depart : mains nues ('revolver' | 'fist')
@@ -742,6 +758,13 @@ export class Game {
     this.player.money -= s.price;
     this.player.armor = s.armor;
     this.notice = 'Gilet pare-balles acheté ! 🛡 ' + s.armor + ' (' + this.player.money + ' € restants)';
+    this.noticeTimer = 4;
+  }
+
+  // Cheat "moula" : +200 000 € à la bourse (taper "moula" dans le jeu, ou moula() en console)
+  applyMoulaCheat() {
+    this.player.money += CONFIG.cheat.moulaAmount;
+    this.notice = '🤑 MOULA ! +' + CONFIG.cheat.moulaAmount.toLocaleString('fr-FR') + ' € (' + this.player.money.toLocaleString('fr-FR') + ' € au total)';
     this.noticeTimer = 4;
   }
 

@@ -11,7 +11,7 @@ import { CONFIG } from '../config.js';
 const MAX_PARTICLES = 24; // sprites de fumée/feu par véhicule (pool)
 
 let smokeTexture = null;
-function getSmokeTexture() {
+export function getSmokeTexture() {
   if (smokeTexture) return smokeTexture;
   const cv = document.createElement('canvas');
   cv.width = cv.height = 64;

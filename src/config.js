@@ -396,6 +396,11 @@ export const CONFIG = {
     headlightIntensity: 120, // phares de voiture (SpotLight, candela)
   },
 
+  // --- Codes de triche (tapés au clavier) ---
+  cheat: {
+    moulaAmount: 200000,   // € ajoutés à la bourse en tapant "moula"
+  },
+
   // --- Pickups (munitions + pastis) ---
   pickups: {
     ammoCount: 10,           // boîtes de munitions sur la map (rechargent le revolver)
