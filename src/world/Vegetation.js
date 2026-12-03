@@ -71,25 +71,23 @@ export class Vegetation {
   }
 
   // Grille d'exclusion (cellules de 4 m sur la fenêtre 2000 m) :
-  // bit 0 = interdit (eau, route, bâtiment, surface aménagée, chapelle),
-  // bit 1 = proche d'une route / du spawn / d'un bâtiment (collision tronc)
+  // cellule bloquée = interdit (eau, route, bâtiment, surface aménagée, chapelle)
   buildExclusionGrid() {
     const CELL = 4;
     const N = Math.ceil(2000 / CELL); // 500
     const half = 1000;
     this.gridCell = CELL;
     this.gridN = N;
-    this.blocked = new Uint8Array(N * N);  // bit 0
-    this.near = new Uint8Array(N * N);     // bit 1
+    this.blocked = new Uint8Array(N * N);
     const cellOf = (v) => Math.floor((v + half) / CELL);
     const idx = (cx, cz) => cx * N + cz;
-    const mark = (x, z, radius, bit) => {
+    const mark = (x, z, radius, arr, bit) => {
       const cx = cellOf(x), cz = cellOf(z);
       const r = Math.ceil(radius / CELL);
       for (let i = Math.max(0, cx - r); i <= Math.min(N - 1, cx + r); i++) {
         for (let j = Math.max(0, cz - r); j <= Math.min(N - 1, cz + r); j++) {
           const px = -half + (i + 0.5) * CELL, pz = -half + (j + 0.5) * CELL;
-          if (Math.hypot(px - x, pz - z) <= radius) this.blocked[idx(i, j)] |= bit;
+          if (Math.hypot(px - x, pz - z) <= radius) arr[idx(i, j)] |= bit;
         }
       }
     };
@@ -118,8 +116,7 @@ export class Vegetation {
         const n = Math.max(1, Math.ceil(L / 6)); // densifié à ~6 m
         for (let k = 0; k <= n; k++) {
           const x = x0 + (x1 - x0) * (k / n), z = z0 + (z1 - z0) * (k / n);
-          mark(x, z, width / 2 + 2.5 + GRID_MARGIN, 1);  // interdit
-          mark(x, z, 22, 2);                              // proche (collision)
+          mark(x, z, width / 2 + 2.5 + GRID_MARGIN, this.blocked, 1);  // interdit
         }
       }
     };
@@ -140,7 +137,6 @@ export class Vegetation {
           const x = -half + (i + 0.5) * CELL, z = -half + (j + 0.5) * CELL;
           const d = distToPolygon(x, z, pts);
           if (d < 2 + GRID_MARGIN) this.blocked[idx(i, j)] |= 1;
-          if (d < 15) this.near[idx(i, j)] |= 2;
         }
       }
     };
@@ -153,9 +149,6 @@ export class Vegetation {
         .map(([lx, lz]) => [c.x + lx * Math.cos(c.yaw) + lz * Math.sin(c.yaw), c.z - lx * Math.sin(c.yaw) + lz * Math.cos(c.yaw)]);
       markPoly(pts);
     }
-    // zone du spawn : "proche" pour les colliders (le joueur y évolue)
-    const sp = CONFIG.player.spawn;
-    mark(sp.x, sp.z, 40, 2);
     this.gridHalf = half;
   }
 
@@ -171,20 +164,11 @@ export class Vegetation {
     return (this.blocked[i * this.gridN + j] & 1) === 0;
   }
 
-  // Un tronc a une collision seulement près des routes / bâtiments / spawn
-  // (évite des milliers de colliders en pleine forêt, jamais visités)
-  hasCollider(x, z) {
-    const i = Math.floor((x + this.gridHalf) / this.gridCell);
-    const j = Math.floor((z + this.gridHalf) / this.gridCell);
-    if (i < 0 || j < 0 || i >= this.gridN || j >= this.gridN) return false;
-    return (this.near[i * this.gridN + j] & 2) !== 0;
-  }
-
   // Arbres OSM + pins procéduraux dans les forêts (en évitant eau/routes/bâtiments)
   collectPins() {
     const p = CONFIG.props;
     for (const t of osmData.trees) {
-      if (this.allowed(t.x, t.z)) this.pins.push({ x: t.x, z: t.z, coll: this.hasCollider(t.x, t.z) });
+      if (this.allowed(t.x, t.z)) this.pins.push({ x: t.x, z: t.z });
     }
 
     const rand = mulberry32(42);
@@ -205,7 +189,7 @@ export class Vegetation {
         const z = minZ + rand() * (maxZ - minZ);
         if (!pointInPolygon(x, z, pts)) continue;
         if (!this.allowed(x, z)) continue; // pas sur route / bâtiment / eau
-        this.pins.push({ x, z, coll: this.hasCollider(x, z) });
+        this.pins.push({ x, z });
         count--;
         remaining--;
       }
@@ -242,7 +226,6 @@ export class Vegetation {
     const s = new THREE.Vector3();
     const rand = mulberry32(1234);
 
-    let collidersUsed = 0;
     for (let i = 0; i < n; i++) {
       const pin = this.pins[i];
       const x = pin.x, z = pin.z;
@@ -250,11 +233,7 @@ export class Vegetation {
       if (y < 0.5) continue; // pas de pin dans l'eau
       // le tronc est solide : petite boîte carrée (approximation du cylindre)
       // maxY = haut du pin (~7 m) : au-dessus, plus de collision (vol)
-      // Limité aux arbres proches des zones fréquentées (routes/bâtiments/spawn)
-      if (pin.coll && collidersUsed < p.trunkColliderMax) {
-        collidersUsed++;
-        this.colliders.push({ cx: x, cz: z, w: p.trunkColliderSize, d: p.trunkColliderSize, yaw: 0, maxY: y + 7 });
-      }
+      this.colliders.push({ cx: x, cz: z, w: p.trunkColliderSize, d: p.trunkColliderSize, yaw: 0, maxY: y + 7 });
       const scale = 0.8 + rand() * 0.5;
       e.set(0, rand() * Math.PI * 2, 0);
       q.setFromEuler(e);

@@ -24,7 +24,7 @@ import { PoliceHelicopter } from './vehicles/PoliceHelicopter.js';
 import { Helicopter, findHilltop } from './vehicles/Helicopter.js';
 import { DebugCamera } from './utils/DebugCamera.js';
 import { Input, pollGamepad } from './utils/Input.js';
-import { resolveCircleVsCircle } from './utils/Collisions.js';
+import { resolveCircleVsCircle, attachSpatialIndex } from './utils/Collisions.js';
 import { setJetskiPose, addRacket } from './utils/Humanoid.js';
 
 import { addOutline } from './utils/Outline.js';
@@ -394,6 +394,9 @@ export class Game {
     this.wantedTimer = 0; // compte à rebours de la recherche (s)
     this.heli = new PoliceHelicopter(this.scene, this.ground);
     this.heli.sound = this.sound; // rafales de l'hélicoptère
+    // Index spatial des colliders (tous les troncs y sont) : resolveCollisions
+    // ne teste plus que les boîtes des cellules voisines
+    attachSpatialIndex(this.colliders);
   }
 
   // (Re)crée le PNJ client de la mission, sur la route la plus loin du spawn
@@ -494,6 +497,7 @@ export class Game {
     if (this.house) {
       this.house.owned = false;
       if (this.colliders.indexOf(this.house.doorLock) < 0) this.colliders.push(this.house.doorLock);
+      attachSpatialIndex(this.colliders); // index spatial reconstruit après relock
     }
     this.missionHeli = { active: false, timeLeft: 0, done: false };
     this.clientMarkerHeli.visible = false;
@@ -764,6 +768,7 @@ export class Game {
     hs.owned = true;
     const i = this.colliders.indexOf(hs.doorLock);
     if (i >= 0) this.colliders.splice(i, 1); // la porte s'ouvre : on peut rentrer
+    attachSpatialIndex(this.colliders); // l'index spatial est reconstruit
     hs.door.rotation.y += 1.2; // la porte visuelle s'ouvre
     this.notice = 'Maison achetée ! 🏠 ' + h.price + ' € — tu peux y entrer.';
     this.noticeTimer = 5;

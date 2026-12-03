@@ -414,8 +414,7 @@ export const CONFIG = {
     trunkColliderSize: 0.5,  // boîte de collision carrée autour de chaque tronc de pin (m)
     surfaceColors: { default: 0x777777, pitch: 0x4a7c3a, parking: 0x666666, swimming_pool: 0x3aa0c8, beach: 0xc2b280, marina: 0x2fa8e8 /* bassin du port en bleu mer, pas gris */ },
     treeDensity: 1 / 75,       // pins par m² dans les forêts OSM (forêt de pins dense)
-    treeMax: 6000,             // plafond de pins procéduraux
-    trunkColliderMax: 700,    // plafond de colliders de troncs (arbres proches routes/bâtiments/spawn)
+    treeMax: 6000,             // plafond de pins procéduraux (tous les troncs ont une collision)
     trunkColor: 0x6a4a2a,
     pineColor: 0x2d5a2d,       // vert pin
   },

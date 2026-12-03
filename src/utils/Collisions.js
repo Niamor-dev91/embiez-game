@@ -21,13 +21,51 @@ export function resolveCircleVsCircle(posA, radiusA, posB, radiusB) {
   return true;
 }
 
+// Index spatial optionnel : attache à un tableau de colliders une fonction
+// queryNear(x, z, r) qui ne renvoie que les boîtes des cellules voisines.
+// resolveCollisions l'utilise automatiquement si elle est présente (sinon
+// balayage complet). À réattacher après toute mutation du tableau
+// (push/splice) : attachSpatialIndex(colliders).
+export function attachSpatialIndex(colliders, cell = 16) {
+  const grid = new Map();
+  const key = (i, j) => (i + 2048) * 8192 + (j + 2048);
+  for (const c of colliders) {
+    const hw = (c.w || 0) / 2, hd = (c.d || 0) / 2;
+    const i0 = Math.floor((c.cx - hw) / cell), i1 = Math.floor((c.cx + hw) / cell);
+    const j0 = Math.floor((c.cz - hd) / cell), j1 = Math.floor((c.cz + hd) / cell);
+    for (let i = i0; i <= i1; i++) {
+      for (let j = j0; j <= j1; j++) {
+        const k = key(i, j);
+        let arr = grid.get(k);
+        if (!arr) { arr = []; grid.set(k, arr); }
+        arr.push(c);
+      }
+    }
+  }
+  colliders.queryNear = (x, z, r) => {
+    const out = [];
+    const i0 = Math.floor((x - r) / cell), i1 = Math.floor((x + r) / cell);
+    const j0 = Math.floor((z - r) / cell), j1 = Math.floor((z + r) / cell);
+    for (let i = i0; i <= i1; i++) {
+      for (let j = j0; j <= j1; j++) {
+        const arr = grid.get(key(i, j));
+        if (arr) for (const c of arr) out.push(c);
+      }
+    }
+    return out;
+  };
+  return colliders;
+}
+
 // Pousse `pos` ({x, z}) hors des boîtes qui le contiennent.
 // Les boîtes peuvent être orientées (c.yaw) : test OBB dans le repère local.
 // Deux passes pour bien dégager les coins. Renvoie true si collision.
 export function resolveCollisions(pos, radius, colliders) {
   let hit = false;
+  // index spatial si présent, sinon balayage de tout le tableau
+  const list = colliders.queryNear ? colliders.queryNear(pos.x, pos.z, radius) : colliders;
   for (let pass = 0; pass < 2; pass++) {
-    for (const c of colliders) {
+    for (const c of list) {
       // Collision verticale : au-dessus du haut du toit (c.maxY), on passe
       // (l'hélicoptère vole au-dessus des bâtiments sans être bloqué)
       if (c.maxY !== undefined && pos.y > c.maxY) continue;
