@@ -130,6 +130,7 @@ export class Boat {
     this.pitch = 0;
     this.prevSpeed = 0;
     this.floatY = CONFIG.boat.floatHeight + ((CONFIG.boat.floatOffset && CONFIG.boat.floatOffset[this.type]) || 0); // le jetski s'enfonce dans l'eau
+    this.baseFloatY = this.floatY; // hauteur de flottaison initiale (reset après un naufrage)
     this.createMesh();
     // Flotte sur la mer (un peu au-dessus du niveau 0)
     this.dock = dock; // amarrage de départ (pour reset après un KO)
@@ -542,6 +543,7 @@ export class Boat {
     this.pitch = 0;
     this.prevSpeed = 0;
     initVehicleHealth(this);
+    this.floatY = this.baseFloatY; // épave remise à flot
     this.group.position.set(this.dock.x, this.floatY, this.dock.z);
     this.group.rotation.y = this.dock.yaw;
     this.group.rotation.x = 0;

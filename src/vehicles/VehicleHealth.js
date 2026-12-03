@@ -29,6 +29,10 @@ function getSmokeTexture() {
 // À appeler dans le constructeur (et le reset) de chaque véhicule :
 // Car, TrafficCar, Boat, Helicopter (Hans 350 civil).
 export function initVehicleHealth(v) {
+  // restaure les couleurs originales si le véhicule était noirci par le feu
+  if (v.fx && v.fx.charring) {
+    for (const m of v.fx.charring.mats) m.mat.color.copy(m.orig);
+  }
   v.hp = CONFIG.vehicle.maxHp;
   v.dead = false;      // en feu / en panne (hp = 0)
   v.hitCooldown = 0;   // anti double compte pendant un contact soutenu
@@ -104,10 +108,36 @@ export function updateVehicleFx(v, delta, fireLight = null) {
 
   // --- Spawn ---
   if (dead) {
-    fx.spawnAcc += 16 * delta; // feu
-    while (fx.spawnAcc >= 1) { fx.spawnAcc -= 1; spawnParticle(fx, 'fire'); }
-    fx.smokeAcc += 8 * delta; // + fumée noire
-    while (fx.smokeAcc >= 1) { fx.smokeAcc -= 1; spawnParticle(fx, 'black'); }
+    fx.burnTime = (fx.burnTime || 0) + delta;
+    if (fx.burnTime < cfg.burnDuration) { // le feu s'éteint après 2 min
+      fx.spawnAcc += 16 * delta; // feu
+      while (fx.spawnAcc >= 1) { fx.spawnAcc -= 1; spawnParticle(fx, 'fire'); }
+      fx.smokeAcc += 8 * delta; // + fumée noire
+      while (fx.smokeAcc >= 1) { fx.smokeAcc -= 1; spawnParticle(fx, 'black'); }
+    }
+    // --- Noircissement progressif de la carrosserie ---
+    if (!fx.charring) {
+      const mats = [];
+      const BLACK = new THREE.Color(0x0a0a0a);
+      v.group.traverse((o) => {
+        if (o.isSprite || !o.isMesh || !o.material || o.material.userData.noChar) return;
+        if (Array.isArray(o.material)) return;
+        o.material = o.material.clone(); // ne touche pas aux matériaux partagés
+        mats.push({ mat: o.material, orig: o.material.color.clone() });
+      });
+      fx.charring = { t: 0, mats, black: BLACK };
+    }
+    fx.charring.t += delta;
+    const k = Math.min(1, fx.charring.t / cfg.charTime); // noir complet en charTime s
+    for (const m of fx.charring.mats) m.mat.color.copy(m.orig).lerp(fx.charring.black, k);
+    // --- Bateau à 0 PV : coule lentement ---
+    if (v.floatY !== undefined) {
+      v.floatY = Math.max(v.floatY - cfg.sinkSpeed * delta, cfg.sinkDepth);
+      if (v.pos) v.pos.y = v.floatY;
+      const sub = Math.min(1, (v.baseFloatY - v.floatY) / Math.abs(cfg.sinkDepth));
+      v.group.rotation.x = 0.22 * sub;
+      v.group.rotation.z = 0.15 * sub;
+    }
   } else if (black) {
     fx.smokeAcc += 11 * delta;
     while (fx.smokeAcc >= 1) { fx.smokeAcc -= 1; spawnParticle(fx, 'black'); }
@@ -132,7 +162,7 @@ export function updateVehicleFx(v, delta, fireLight = null) {
 
   // --- Lumière de feu (partagée) ---
   if (fireLight) {
-    if (dead) {
+    if (dead && (fx.burnTime || 0) < cfg.burnDuration) {
       const wp = v.group.getWorldPosition(new THREE.Vector3());
       fireLight.position.set(wp.x, wp.y + 1.6, wp.z);
       fireLight.intensity = 5 + Math.random() * 7;

@@ -150,6 +150,10 @@ export const CONFIG = {
     smokeWhiteBelow: 10,     // fumée blanche quand hp < 10
     smokeBlackBelow: 5,      // fumée noire quand hp < 5 (et feu à 0)
     collisionHitCooldown: 0.6, // idem entre deux pertes de PV par collision (s)
+    burnDuration: 120,       // le feu s'éteint après 2 min (s)
+    charTime: 30,            // temps pour noircir complètement un véhicule en feu (s)
+    sinkSpeed: 0.15,         // vitesse de plongée d'un bateau à 0 PV (m/s)
+    sinkDepth: -2.8,         // profondeur max de l'épave (m sous le niveau de la mer)
   },
 
   // --- Hélicoptère civil pilotable (posé en haut d'une colline) ---
