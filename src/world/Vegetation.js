@@ -68,10 +68,111 @@ export class Vegetation {
     this.buildExclusionGrid();
     this.collectPins();
     this.createMeshes();
+    this.createVines();
+  }
+
+  // Rang de vignes 3D dans chaque polygone OSM landuse=vineyard :
+  // direction des rangs = plus grand côté du polygone, pieds de vigne
+  // espacés sur chaque rang. Jamais sur une route / un bâtiment / l'eau
+  // (grille d'exclusion) ni dans une forêt.
+  createVines() {
+    const v = CONFIG.props.vine;
+    const vineyards = (osmData.surfaces || []).filter((s) => s.kind === 'vineyard');
+    if (!vineyards.length) return;
+
+    const plants = []; // { x, z, y }
+    for (const vy of vineyards) {
+      const pts = vy.points;
+      // centroïde + bbox
+      let cx = 0, cz = 0, minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (const [x, z] of pts) {
+        cx += x; cz += z;
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+      }
+      cx /= pts.length; cz /= pts.length;
+      // direction des rangs = plus grand côté du polygone
+      let best = null, bestL = -1;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const L = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+        if (L > bestL) { bestL = L; best = [pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]]; }
+      }
+      const rl = Math.hypot(best[0], best[1]) || 1;
+      const dir = [best[0] / rl, best[1] / rl];      // le long des rangs
+      const perp = [-dir[1], dir[0]];                 // entre les rangs
+      const R = Math.hypot(maxX - minX, maxZ - minZ) / 2 + v.rowSpacing;
+      let count = 0;
+      for (let t = -R; t <= R && count < v.maxPerVineyard; t += v.rowSpacing) {
+        // ligne de rang : P = centre + perp * t, direction dir
+        const px = cx + perp[0] * t, pz = cz + perp[1] * t;
+        // intersections avec les arêtes du polygone -> paramètres s triés
+        const ts = [];
+        for (let i = 0; i < pts.length - 1; i++) {
+          const ax = pts[i][0], az = pts[i][1], bx = pts[i + 1][0], bz = pts[i + 1][1];
+          const ex = bx - ax, ez = bz - az;
+          const denom = dir[0] * ez - dir[1] * ex;
+          if (Math.abs(denom) < 1e-9) continue;
+          const s = ((ax - px) * ez - (az - pz) * ex) / denom;
+          const u = ((ax - px) * dir[1] - (az - pz) * dir[0]) / denom;
+          if (u >= 0 && u <= 1 && Math.abs(s) <= R) ts.push(s);
+        }
+        ts.sort((a, b) => a - b);
+        for (let k = 0; k + 1 < ts.length && count < v.maxPerVineyard; k += 2) {
+          for (let s = ts[k]; s <= ts[k + 1] && count < v.maxPerVineyard; s += v.plantSpacing) {
+            const x = px + dir[0] * s, z = pz + dir[1] * s;
+            if (!pointInPolygon(x, z, pts)) continue;
+            if (!this.allowedVine(x, z)) continue; // pas sur route/bâtiment/eau (mais OK dans la vigne)
+            let inForest = false;
+            for (const f of osmData.forests) if (pointInPolygon(x, z, f.points)) { inForest = true; break; }
+            if (inForest) continue;
+            plants.push({ x, z, y: this.terrain.heightAt(x, z) });
+            count++;
+          }
+        }
+      }
+      console.log('[Vegetation] vigne à (' + cx.toFixed(0) + ',' + cz.toFixed(0) + ') :', count, 'pieds');
+    }
+    if (!plants.length) return;
+    const n = plants.length;
+    const trunkMesh = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.03, 0.05, 0.5, 5),
+      new THREE.MeshLambertMaterial({ color: v.trunkColor }),
+      n
+    );
+    const bushMesh = new THREE.InstancedMesh(
+      new THREE.ConeGeometry(v.bushR, v.bushH, 6),
+      new THREE.MeshLambertMaterial({ color: v.bushColor, flatShading: true }),
+      n
+    );
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const rand = mulberry32(777);
+    const e = new THREE.Euler();
+    const vv = new THREE.Vector3();
+    const s = new THREE.Vector3();
+    for (let i = 0; i < n; i++) {
+      const p = plants[i];
+      if (p.y <= 0.5) continue;
+      const scale = 0.85 + rand() * 0.4;
+      e.set(0, rand() * Math.PI * 2, 0);
+      q.setFromEuler(e);
+      s.set(scale, scale, scale);
+      vv.set(p.x, p.y + 0.25 * scale, p.z);
+      m.compose(vv, q, s);
+      trunkMesh.setMatrixAt(i, m);
+      vv.set(p.x, p.y + (0.5 + v.bushH / 2) * scale, p.z);
+      m.compose(vv, q, s);
+      bushMesh.setMatrixAt(i, m);
+    }
+    this.scene.add(trunkMesh, bushMesh);
+    console.log('[Vegetation] vignes :', n, 'pieds au total');
   }
 
   // Grille d'exclusion (cellules de 4 m sur la fenêtre 2000 m) :
-  // cellule bloquée = interdit (eau, route, bâtiment, surface aménagée, chapelle)
+  // - this.blocked : interdit aux pins (eau, route, bâtiment, surface aménagée
+  //   y compris vignes, chapelle)
+  // - this.blockedNoSurf : interdit aux pieds de vigne (idem MAIS sans les
+  //   surfaces : une vigne est une surface, ses pieds doivent pouvoir pousser)
   buildExclusionGrid() {
     const CELL = 4;
     const N = Math.ceil(2000 / CELL); // 500
@@ -79,6 +180,7 @@ export class Vegetation {
     this.gridCell = CELL;
     this.gridN = N;
     this.blocked = new Uint8Array(N * N);
+    this.blockedNoSurf = new Uint8Array(N * N);
     const cellOf = (v) => Math.floor((v + half) / CELL);
     const idx = (cx, cz) => cx * N + cz;
     const mark = (x, z, radius, arr, bit) => {
@@ -105,7 +207,7 @@ export class Vegetation {
             if (this.terrain.heightAt(x, z) <= 0.5) wet = true;
           }
         }
-        if (wet) this.blocked[idx(i, j)] |= 1;
+        if (wet) { this.blocked[idx(i, j)] |= 1; this.blockedNoSurf[idx(i, j)] |= 1; }
       }
     }
     // routes : interdit dans la demi-largeur + 2,5 m ; "proche" à moins de 22 m
@@ -116,7 +218,8 @@ export class Vegetation {
         const n = Math.max(1, Math.ceil(L / 6)); // densifié à ~6 m
         for (let k = 0; k <= n; k++) {
           const x = x0 + (x1 - x0) * (k / n), z = z0 + (z1 - z0) * (k / n);
-          mark(x, z, width / 2 + 2.5 + GRID_MARGIN, this.blocked, 1);  // interdit
+          mark(x, z, width / 2 + 2.5 + GRID_MARGIN, this.blocked, 1);      // interdit (pins)
+          mark(x, z, width / 2 + 2.5 + GRID_MARGIN, this.blockedNoSurf, 1); // interdit (vignes)
         }
       }
     };
@@ -124,7 +227,7 @@ export class Vegetation {
 
     // bâtiments + surfaces aménagées (parkings, plages, terrains, marina...) :
     // interdit à l'intérieur + 2 m, "proche" à moins de 15 m
-    const markPoly = (pts) => {
+    const markPoly = (pts, withSurf) => {
       let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
       for (const [x, z] of pts) {
         if (x < minX) minX = x; if (x > maxX) maxX = x;
@@ -136,18 +239,21 @@ export class Vegetation {
         for (let j = c0z; j <= c1z; j++) {
           const x = -half + (i + 0.5) * CELL, z = -half + (j + 0.5) * CELL;
           const d = distToPolygon(x, z, pts);
-          if (d < 2 + GRID_MARGIN) this.blocked[idx(i, j)] |= 1;
+          if (d < 2 + GRID_MARGIN) {
+            this.blocked[idx(i, j)] |= 1;
+            if (withSurf) this.blockedNoSurf[idx(i, j)] |= 1;
+          }
         }
       }
     };
-    for (const b of osmData.buildings) if (b.points) markPoly(b.points);
-    for (const s of osmData.surfaces) if (s.points) markPoly(s.points);
+    for (const b of osmData.buildings) if (b.points) markPoly(b.points, true);
+    for (const s of osmData.surfaces) if (s.points) markPoly(s.points, s.kind !== 'vineyard'); // les vignes laissent pousser leurs pieds
     // chapelle Sainte-Cécile (posée en dur, hors données OSM bâtiments)
     {
       const c = CONFIG.chapel;
       const pts = [[-c.w / 2, -c.d / 2], [c.w / 2, -c.d / 2], [c.w / 2, c.d / 2], [-c.w / 2, c.d / 2]]
         .map(([lx, lz]) => [c.x + lx * Math.cos(c.yaw) + lz * Math.sin(c.yaw), c.z - lx * Math.sin(c.yaw) + lz * Math.cos(c.yaw)]);
-      markPoly(pts);
+      markPoly(pts, true); // la chapelle bloque aussi les vignes
     }
     this.gridHalf = half;
   }
@@ -162,6 +268,16 @@ export class Vegetation {
     const j = Math.floor((z + this.gridHalf) / this.gridCell);
     if (i < 0 || j < 0 || i >= this.gridN || j >= this.gridN) return false;
     return (this.blocked[i * this.gridN + j] & 1) === 0;
+  }
+
+  // Idem pour les pieds de vigne, mais sans le blocage des surfaces
+  // (une vigne est une surface aménagée)
+  allowedVine(x, z) {
+    if (this.terrain.heightAt(x, z) <= 0.5) return false; // jamais dans l'eau
+    const i = Math.floor((x + this.gridHalf) / this.gridCell);
+    const j = Math.floor((z + this.gridHalf) / this.gridCell);
+    if (i < 0 || j < 0 || i >= this.gridN || j >= this.gridN) return false;
+    return (this.blockedNoSurf[i * this.gridN + j] & 1) === 0;
   }
 
   // Arbres OSM + pins procéduraux dans les forêts (en évitant eau/routes/bâtiments)

@@ -6,9 +6,11 @@
 //                (anneaux "outer" chaînés ; les trous "inner" sont ignorés)
 //   - arbres individuels : nodes natural=tree -> { x, z }
 //   - alignements : ways natural=tree_row -> un arbre tous les ~8 m
+//   - vignes : ways fermées landuse=vineyard -> surfaces kind 'vineyard'
 //
 // Remplace UNIQUEMENT les tableaux `forests` et `trees` de
-// src/world/data/embiez-osm.js (routes, bâtiments, etc. inchangés).
+// src/world/data/embiez-osm.js, plus les surfaces kind 'vineyard'
+// (routes, bâtiments, etc. inchangés).
 // Le filtrage fin (pas d'arbre sur une route / dans un bâtiment / dans l'eau)
 // est fait au placement dans src/world/Vegetation.js.
 //
@@ -144,17 +146,28 @@ for (const w of ways.values()) {
 }
 console.log('arbres individuels OSM :', trees.length, '(dont alignements tree_row :', rows, 'ways)');
 
-// --- écriture (remplace seulement forests + trees) ---
+// --- vignes : ways fermées landuse=vineyard -> surfaces kind 'vineyard' ---
+const vineyards = [];
+for (const w of ways.values()) {
+  if (w.tags.landuse !== 'vineyard') continue;
+  if (w.refs[0] !== w.refs[w.refs.length - 1]) continue; // way ouverte = pas un polygone
+  const pts = wayPoints(w);
+  if (pts.length >= 4) vineyards.push({ kind: 'vineyard', points: pts, ...(w.tags.name ? { name: w.tags.name } : {}) });
+}
+console.log('vignes (ways landuse=vineyard) :', vineyards.length);
+
+// --- écriture (remplace seulement forests + trees + surfaces vineyard) ---
 const mod = await import(pathToFileURL(OUT_FILE).href);
 const data = mod.default;
 data.forests = forests;
 data.trees = trees;
+data.surfaces = [...(data.surfaces || []).filter((s) => s.kind !== 'vineyard'), ...vineyards];
 writeFileSync(
   OUT_FILE,
   '// Généré par scripts/build-embiez-osm.mjs + scripts/build-embiez-roads-osm.mjs — ne pas éditer.\n' +
     '// roads : kind "asphalt" (paint:true) = routes bitume OSM (surface=asphalt/paved/concrete), peintes et conduisables ;\n' +
     '//           autres kinds (paint:false) = chemins/sentiers OSM, empruntés par les PNJ mais non peints (texture neutre).\n' +
-    '// forests/trees : végétation OSM (landuse=forest, natural=wood, natural=tree, tree_row) — régénérée par scripts/build-embiez-vegetation-osm.mjs.\n' +
+    '// forests/trees/vineyards : végétation OSM (landuse=forest, natural=wood, natural=tree, tree_row, landuse=vineyard) — régénéré par scripts/build-embiez-vegetation-osm.mjs.\n' +
     'export default ' +
     JSON.stringify(data) +
     ';\n'

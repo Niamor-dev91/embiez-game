@@ -412,9 +412,17 @@ export const CONFIG = {
     foundationMargin: 0.6,     // les murs des bâtiments s'enfoncent de 0.6 m sous le point le plus bas (pentes)
     rockColor: 0x8a8a8a,
     trunkColliderSize: 0.5,  // boîte de collision carrée autour de chaque tronc de pin (m)
-    surfaceColors: { default: 0x777777, pitch: 0x4a7c3a, parking: 0x666666, swimming_pool: 0x3aa0c8, beach: 0xc2b280, marina: 0x2fa8e8 /* bassin du port en bleu mer, pas gris */ },
+    surfaceColors: { default: 0x777777, pitch: 0x4a7c3a, parking: 0x666666, swimming_pool: 0x3aa0c8, beach: 0xc2b280, vineyard: 0x8a7a4a /* terre labourée des vignes */, marina: 0x2fa8e8 /* bassin du port en bleu mer, pas gris */ },
     treeDensity: 1 / 75,       // pins par m² dans les forêts OSM (forêt de pins dense)
     treeMax: 6000,             // plafond de pins procéduraux (tous les troncs ont une collision)
+    vine: {                    // rangs de vignes 3D dans les polygones OSM landuse=vineyard
+      rowSpacing: 3,           // écart entre deux rangs (m)
+      plantSpacing: 2,         // écart entre deux pieds de vigne sur un rang (m)
+      bushColor: 0x3f6a24,     // feuillage
+      trunkColor: 0x5a4028,    // sarment
+      bushR: 0.42, bushH: 0.85,
+      maxPerVineyard: 9000,    // plafond de pieds par polygone (perf)
+    },
     trunkColor: 0x6a4a2a,
     pineColor: 0x2d5a2d,       // vert pin
   },

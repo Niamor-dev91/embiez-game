@@ -17,6 +17,10 @@ export class Roads {
     this.createRoads();
     this.createPiers();
     this.createSurfaces();
+    // Vignes aussi peintes dans la texture du terrain (visibles sur la minimap)
+    for (const s of osmData.surfaces) {
+      if (s.kind === 'vineyard') this.terrain.paintPolygon(s.points, CONFIG.props.surfaceColors.vineyard);
+    }
   }
 
   // Hauteur d'un ponton au point (x, z), ou null si le point n'est pas dessus

@@ -146,11 +146,11 @@ for (const f of data.features) {
       const { cx, cz, w, d } = centroidAndSize(pts);
       rocks.push({ x: cx, z: cz, r: Math.min(Math.max(Math.max(w, d) / 2, 1), 6) });
     }
-  } else if (tags.leisure || tags.amenity || tags.natural === 'beach') {
+  } else if (tags.leisure || tags.amenity || tags.natural === 'beach' || tags.landuse === 'vineyard') {
     for (const ring of ringsOf(g)) {
       const pts = ring.map(([lon, lat]) => toLocal(lon, lat)).filter(inWindow);
       if (pts.length >= 3) {
-        surfaces.push({ kind: tags.natural === 'beach' ? 'beach' : (tags.leisure || tags.amenity), points: pts,
+        surfaces.push({ kind: tags.natural === 'beach' ? 'beach' : (tags.landuse === 'vineyard' ? 'vineyard' : (tags.leisure || tags.amenity)), points: pts,
           ...(tags.sport ? { sport: tags.sport } : {}), ...(tags.name ? { name: tags.name } : {}) });
       }
     }

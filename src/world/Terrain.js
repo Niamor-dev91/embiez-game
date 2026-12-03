@@ -180,6 +180,22 @@ export class Terrain {
     this.paintTexture.needsUpdate = true;
   }
 
+  // Remplit un polygone (liste de [x, z] monde) dans la texture du terrain
+  // (ex. vignes landuse=vineyard -> aussi visibles sur la minimap)
+  paintPolygon(points, colorHex) {
+    const ctx = this.paintCanvas.getContext('2d');
+    ctx.fillStyle = '#' + new THREE.Color(colorHex).getHexString();
+    ctx.beginPath();
+    points.forEach(([x, z], i) => {
+      const [px, py] = this.worldToPaint(x, z);
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.closePath();
+    ctx.fill();
+    this.paintTexture.needsUpdate = true;
+  }
+
   // Aplatit le sol dans un rectangle orienté (ex. replat sous la chapelle Sainte-Cécile)
   // et remet à jour le mesh du sol.
   flattenRect(cx, cz, w, d, yaw, h, onlyLower = false) {

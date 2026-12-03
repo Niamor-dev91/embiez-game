@@ -56,6 +56,7 @@ export function findField(ground, avoid = []) { // avoid = [{x, z, r}] zones à 
       if (mx - mn > 2.5) continue; // trop en pente
       if (osmData.forests.some(poly => pointInPoly(x, z, poly.points))) continue;
       if (osmData.trees.some(t => Math.hypot(t.x - x, t.z - z) < 15)) continue;
+      if ((osmData.surfaces || []).some(s => s.kind === 'vineyard' && pointInPoly(x, z, s.points))) continue; // pas dans les vignes
       if (bCenters.some(b => Math.hypot(b.x - x, b.z - z) < 20)) continue;
       if (osmData.roads.some(r => distToPolyline(x, z, r.points) < 12)) continue;
       if (avoid.some(v => Math.hypot(v.x - x, v.z - z) < v.r + f.fieldRadius + 10)) continue; // pas sur les courts de tennis
