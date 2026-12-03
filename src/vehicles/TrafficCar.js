@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 
 import { resolveCollisions } from '../utils/Collisions.js';
+import { Input } from '../utils/Input.js';
 
 import { addOutline } from '../utils/Outline.js';
 
@@ -45,6 +46,15 @@ export class TrafficCar {
     this.radius = CONFIG.vehicle.radius;
     this.pitch = 0;
     this.roll = 0;
+    this.speed = 0;          // vitesse courante (roues + conduite joueur si piratée)
+    // --- Prise par le joueur (E) : la voiture devient pilotable ---
+    this.isTrafficCar = true;
+    this.type = 'car';
+    this.label = 'la voiture';
+    this.hijacked = false;   // true quand le joueur conduit celle-ci
+    this.interactDistance = CONFIG.vehicle.interactDistance;
+    this.cameraDistance = CONFIG.vehicle.cameraDistance;
+    this.driverView = true;  // vue FPV conducteur
 
     // Arc-length le long de la route : cum[i] = distance depuis le début
     const pts = road.points;
@@ -77,6 +87,7 @@ export class TrafficCar {
       new THREE.MeshLambertMaterial({ color: v.cabinColor })
     );
     cabin.position.set(0, 1.05, -0.2);
+    this.cabin = cabin; // cachée en vue conducteur FPV
     g.add(body, cabin);
     addOutline(g, 1.06, CONFIG.props.outlineColor);
 
@@ -110,31 +121,83 @@ export class TrafficCar {
     for (const s of this.headlights) s.intensity = i;
   }
 
-  update(delta) {
+  // En vue conducteur FPV, on cache la cabine
+  setCabinVisible(visible) {
+    if (this.cabin) this.cabin.visible = visible;
+  }
+
+  // Remet la voiture sur sa route (arc-length le plus proche de la position
+  // actuelle) quand le joueur la relâche après l'avoir piratée
+  relocateOnRoad() {
+    const pts = this.road.points;
+    let best = 0, bd = Infinity;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
+      const dx = bx - ax, dz = bz - az;
+      const L2 = dx * dx + dz * dz;
+      let t = L2 > 0 ? ((this.pos.x - ax) * dx + (this.pos.z - az) * dz) / L2 : 0;
+      t = Math.max(0, Math.min(1, t));
+      const d = Math.hypot(this.pos.x - (ax + t * dx), this.pos.z - (az + t * dz));
+      if (d < bd) {
+        bd = d;
+        best = this.cum[i] + t * (this.cum[i + 1] - this.cum[i]);
+        this.segIndex = i;
+      }
+    }
+    this.s = best;
+    this.dir = 1;
+  }
+
+  update(delta, alive = true) {
     const t = CONFIG.traffic;
     const v = CONFIG.vehicle;
     const pts = this.road.points;
 
-    // --- Avance en arc-length, demi-tour aux extrémités ---
-    this.s += this.dir * t.speed * delta;
-    if (this.s >= this.total) { this.s = 2 * this.total - this.s; this.dir = -1; }
-    else if (this.s <= 0) { this.s = -this.s; this.dir = 1; }
+    if (this.hijacked) {
+      // --- Conduite par le joueur (même modèle arcade que la voiturette) ---
+      if (alive) {
+        let throttle = 0;
+        if (Input.isDown('KeyW')) throttle += 1;
+        if (Input.isDown('KeyS')) throttle -= 1;
+        if (throttle > 0) this.speed += v.acceleration * delta;
+        else if (throttle < 0) this.speed -= v.brake * delta;
+        else this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), v.friction * delta);
+        this.speed = Math.max(-v.maxReverseSpeed, Math.min(v.maxSpeed, this.speed));
+        let steer = 0;
+        if (Input.isDown('KeyA')) steer += 1;
+        if (Input.isDown('KeyD')) steer -= 1;
+        const roll = Math.min(1, Math.abs(this.speed) / 3) * Math.sign(this.speed || 1);
+        this.group.rotation.y += steer * v.turnSpeed * delta * roll;
+        const yaw = this.group.rotation.y;
+        this.pos.x += Math.sin(yaw) * this.speed * delta;
+        this.pos.z += Math.cos(yaw) * this.speed * delta;
+      } else {
+        this.speed = 0; // joueur KO : la voiture s'arrête
+      }
+    } else {
+      // --- Avance en arc-length, demi-tour aux extrémités ---
+      this.s += this.dir * t.speed * delta;
+      if (this.s >= this.total) { this.s = 2 * this.total - this.s; this.dir = -1; }
+      else if (this.s <= 0) { this.s = -this.s; this.dir = 1; }
 
-    // Segment contenant s (on avance/recule depuis le dernier index connu)
-    const cum = this.cum;
-    while (this.segIndex < cum.length - 2 && cum[this.segIndex + 1] < this.s) this.segIndex++;
-    while (this.segIndex > 0 && cum[this.segIndex] > this.s) this.segIndex--;
-    const a = pts[this.segIndex];
-    const b = pts[Math.min(this.segIndex + 1, pts.length - 1)];
-    const segLen = Math.max(0.01, cum[this.segIndex + 1] - cum[this.segIndex]);
-    const tt = Math.max(0, Math.min(1, (this.s - cum[this.segIndex]) / segLen));
-    this.pos.x = a[0] + (b[0] - a[0]) * tt;
-    this.pos.z = a[1] + (b[1] - a[1]) * tt;
-    const yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
-    this.group.rotation.y = yaw;
+      // Segment contenant s (on avance/recule depuis le dernier index connu)
+      const cum = this.cum;
+      while (this.segIndex < cum.length - 2 && cum[this.segIndex + 1] < this.s) this.segIndex++;
+      while (this.segIndex > 0 && cum[this.segIndex] > this.s) this.segIndex--;
+      const a = pts[this.segIndex];
+      const b = pts[Math.min(this.segIndex + 1, pts.length - 1)];
+      const segLen = Math.max(0.01, cum[this.segIndex + 1] - cum[this.segIndex]);
+      const tt = Math.max(0, Math.min(1, (this.s - cum[this.segIndex]) / segLen));
+      this.pos.x = a[0] + (b[0] - a[0]) * tt;
+      this.pos.z = a[1] + (b[1] - a[1]) * tt;
+      const yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
+      this.group.rotation.y = yaw;
+      this.speed = t.speed * this.dir; // pour la rotation des roues
+    }
 
     // --- Sol + pente (même logique que la voiturette) ---
     this.pos.y = this.ground.heightAt(this.pos.x, this.pos.z);
+    const yaw = this.group.rotation.y; // défini dans les deux branches ci-dessus
     const fx = Math.sin(yaw);
     const fz = Math.cos(yaw);
     const rx = Math.cos(yaw);
@@ -160,6 +223,6 @@ export class TrafficCar {
     this.group.position.set(this.pos.x, this.pos.y, this.pos.z);
 
     // --- Roues qui tournent ---
-    for (const w of this.wheels) w.rotation.x += (t.speed * delta) / v.wheelRadius;
+    for (const w of this.wheels) w.rotation.x += (this.speed * delta) / v.wheelRadius;
   }
 }

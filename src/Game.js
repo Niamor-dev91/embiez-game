@@ -413,7 +413,8 @@ export class Game {
   // --- Véhicules (voiturette + bateaux) : entrer / sortir avec E ---
 
   get vehicles() {
-    return [this.car, this.heliVehicle, ...this.boats];
+    // voitures de circulation comprises : on peut les prendre avec E (piratage)
+    return [this.car, this.heliVehicle, ...this.boats, ...this.traffic];
   }
 
   vehicleLabel(v) {
@@ -425,8 +426,44 @@ export class Game {
       || (v === this.car ? CONFIG.vehicle.interactDistance : CONFIG.boat.interactDistance);
   }
 
+  // Collisions PNJ <-> PNJ : les PNJ se repoussent entre eux.
+  // Grille spatiale (cellules de 3 m) pour ne tester que les voisins
+  // (200+ PNJ -> O(n) au lieu de O(n²)).
+  resolveNpcCollisions() {
+    const npcs = this.npcs;
+    const n = npcs.length;
+    if (n < 2) return;
+    const cell = 3;
+    const r = CONFIG.npc.radius;
+    const grid = new Map();
+    for (let k = 0; k < n; k++) {
+      const p = npcs[k].group.position;
+      const key = Math.floor(p.x / cell) + ',' + Math.floor(p.z / cell);
+      let a = grid.get(key);
+      if (!a) { a = []; grid.set(key, a); }
+      a.push(k);
+    }
+    for (let k = 0; k < n; k++) {
+      const p = npcs[k].group.position;
+      if (npcs[k].hp <= 0) continue; // morts allongés : on ne les pousse pas
+      const ci = Math.floor(p.x / cell), cj = Math.floor(p.z / cell);
+      for (let i = ci - 1; i <= ci + 1; i++) {
+        for (let j = cj - 1; j <= cj + 1; j++) {
+          const a = grid.get(i + ',' + j);
+          if (!a) continue;
+          for (const o of a) {
+            if (o <= k) continue; // paire testée une seule fois
+            resolveCircleVsCircle(p, r, npcs[o].group.position, r);
+          }
+        }
+      }
+    }
+  }
+
   enterVehicle(v) {
     this.vehicle = v;
+    // Voiture de trafic piratée : elle devient pilotable par le joueur
+    if (v.isTrafficCar) { v.hijacked = true; v.speed = 0; }
     // Prendre la voiturette déclenche la mission "Livraison de pastis"
     // (une seule fois par partie : mission.done)
     if (v === this.car && !this.mission.active && !this.mission.done) this.startMission();
@@ -441,6 +478,8 @@ export class Game {
 
   exitVehicle() {
     const v = this.vehicle;
+    // Voiture de trafic relâchée : elle repart sur sa route toute seule
+    if (v && v.isTrafficCar) { v.hijacked = false; v.relocateOnRoad(); }
     this.vehicle = null;
     this.playerCamera.target = this.player.group; // retour en FPS
     this.playerCamera.driverView = false;
@@ -978,6 +1017,7 @@ export class Game {
       }
     }
     for (const npc of this.npcs) npc.update(delta, this.player);
+    this.resolveNpcCollisions(); // les PNJ se repoussent entre eux (grille spatiale)
     this.client.update(delta, this.player);
     if (this.shop) this.shop.keeper.update(delta, this.player);
     // Recherche limitée dans le temps : au bout de wantedDuration, la police abandonne
@@ -1097,26 +1137,29 @@ export class Game {
       }
 
 
+      // Voiture conduite par le joueur (voiturette OU voiture de trafic piratée)
+      const drivenCar = this.vehicle && (this.vehicle === this.car || this.vehicle.isTrafficCar)
+        ? this.vehicle : null;
       if (this.vehicle) {
         this.vehicle.update(delta, this.player.alive); // joueur KO = on ne conduit plus
         // En voiture : collisions avec les PNJ (-1 PV, cooldown, on les écarte)
-        if (this.vehicle === this.car) {
+        if (drivenCar) {
           for (const npc of this.npcs) {
             if (npc.hp <= 0) continue;
             const d = Math.hypot(
-              npc.group.position.x - this.car.pos.x,
-              npc.group.position.z - this.car.pos.z
+              npc.group.position.x - drivenCar.pos.x,
+              npc.group.position.z - drivenCar.pos.z
             );
-            if (d < CONFIG.vehicle.radius + CONFIG.npc.radius) {
+            if (d < drivenCar.radius + CONFIG.npc.radius) {
               if (npc.carHitCooldown <= 0) {
-                npc.takeDamage(CONFIG.combat.damagePerShot, this.car.pos);
+                npc.takeDamage(CONFIG.combat.damagePerShot, drivenCar.pos);
                 npc.carHitCooldown = CONFIG.vehicle.npcHitCooldown;
               }
               resolveCircleVsCircle(
                 npc.group.position,
                 CONFIG.npc.radius,
-                this.car.pos,
-                CONFIG.vehicle.radius
+                drivenCar.pos,
+                drivenCar.radius
               );
             }
           }
@@ -1144,9 +1187,13 @@ export class Game {
       }
       // Hélicoptère lâché en l'air : il tombe au sol tout seul
       if (!this.vehicle && this.heliVehicle.falling) this.heliVehicle.updateFall(delta);
-      // Voitures en circulation : le joueur, les PNJ et la voiturette garée
-      // les font dévier (elles cèdent) ; bloquées par bâtiments/arbres
-      for (const tc of this.traffic) {
+      // Voitures en circulation : le joueur, les PNJ, la voiturette garée et
+      // les autres voitures les font dévier (elles cèdent) ; bloquées par
+      // bâtiments/arbres. La voiture piratée par le joueur est exclue (c'est
+      // this.vehicle, pilotée plus haut).
+      for (let i = 0; i < this.traffic.length; i++) {
+        const tc = this.traffic[i];
+        if (tc === this.vehicle) continue;
         if (this.player.alive && !this.vehicle) {
           resolveCircleVsCircle(tc.pos, tc.radius, this.player.group.position, CONFIG.player.radius);
         }
@@ -1165,12 +1212,26 @@ export class Game {
           }
         }
         if (!this.vehicle) resolveCircleVsCircle(tc.pos, tc.radius, this.car.pos, CONFIG.vehicle.radius);
+        // --- Collisions voiture de trafic <-> voiture de trafic ---
+        for (let j = i + 1; j < this.traffic.length; j++) {
+          const o = this.traffic[j];
+          if (o === this.vehicle) continue;
+          if (Math.hypot(tc.pos.x - o.pos.x, tc.pos.z - o.pos.z) < tc.radius + o.radius) {
+            resolveCircleVsCircle(tc.pos, tc.radius, o.pos, o.radius);
+            resolveCircleVsCircle(o.pos, o.radius, tc.pos, tc.radius);
+          }
+        }
+        // --- Collision voiture de trafic <-> voiture conduite par le joueur ---
+        if (drivenCar && Math.hypot(tc.pos.x - drivenCar.pos.x, tc.pos.z - drivenCar.pos.z) < tc.radius + drivenCar.radius) {
+          resolveCircleVsCircle(tc.pos, tc.radius, drivenCar.pos, drivenCar.radius);
+          resolveCircleVsCircle(drivenCar.pos, drivenCar.radius, tc.pos, tc.radius);
+        }
       }
       // Son continu : moteur de la voiture quand on conduit (pitch = vitesse)
       // (désactivé par défaut : sound.engine = false)
-      if (CONFIG.sound.engine && this.vehicle === this.car && this.player.alive && !this.car.broken) {
+      if (CONFIG.sound.engine && drivenCar && this.player.alive && !this.car.broken) {
         this.sound.engineOn();
-        this.sound.setEngine(Math.abs(this.car.speed) / CONFIG.vehicle.maxSpeed);
+        this.sound.setEngine(Math.abs(drivenCar.speed) / CONFIG.vehicle.maxSpeed);
       } else {
         this.sound.engineOff();
       }
@@ -1190,7 +1251,7 @@ export class Game {
       this.playerCamera.update(delta);
     }
     // Les voitures de circulation avancent dans TOUS les modes (même debug F8)
-    for (const tc of this.traffic) tc.update(delta);
+    for (const tc of this.traffic) if (tc !== this.vehicle) tc.update(delta); // la pilotée est mise à jour via this.vehicle
     this.updateHud();
   }
 
