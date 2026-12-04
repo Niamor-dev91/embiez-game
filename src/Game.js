@@ -95,9 +95,11 @@ export class Game {
     // Contrôles tactiles (joystick + boutons) si écran tactile ; le glisser
     // sur le canvas fait tourner la caméra via playerCamera.look()
     this.touch = new TouchControls();
-    if (this.touch.active) {
-      this.touch.onLook = (dx, dy) => this.playerCamera.look(dx, dy);
-    }
+    this.shopUiOpen = false; // fiche vendeur (tactile) ouverte ou non
+    this.touch.onLook = (dx, dy) => this.playerCamera.look(dx, dy);
+    // Bouton 🔫 : tap = arme suivante, appui long = sélecteur d'armes tapable
+    this.touch.onWeaponTap = () => { if (this.player.alive && !this.vehicle && !this.weaponUiOpen) this.cycleWeapon(); };
+    this.touch.onWeaponHold = () => { if (this.player.alive && !this.vehicle && !this.weaponUiOpen) this.openWeaponUi(); };
 
     // Mode 'player' (3e personne) par défaut, F8 = bascule caméra de debug
     this.mode = 'player';
@@ -590,6 +592,7 @@ export class Game {
     this.rockets = [];
     this.weapon = 'fist';      // arme de départ : mains nues
     this.closeWeaponUi(false);
+    this.closeShopUi();
     this.wanted = false;
     this.wantedTimer = 0; // recherche levée au restart
     this.heli.despawn();
@@ -766,6 +769,56 @@ export class Game {
     this.player.money += CONFIG.cheat.moulaAmount;
     this.notice = '🤑 MOULA ! +' + CONFIG.cheat.moulaAmount.toLocaleString('fr-FR') + ' € (' + this.player.money.toLocaleString('fr-FR') + ' € au total)';
     this.noticeTimer = 4;
+  }
+
+  // --- Fiche vendeur (UI tactile en bas d'écran) ---
+  openShopUi() { this.shopUiOpen = true; this.renderShopUi(); }
+  closeShopUi() { this.shopUiOpen = false; this.renderShopUi(); }
+
+  renderShopUi() {
+    if (!this.shopUiEl) this.shopUiEl = document.getElementById('shop-ui');
+    const el = this.shopUiEl;
+    if (!el) return;
+    if (!this.shopUiOpen) { el.classList.remove('open'); return; }
+    el.classList.add('open');
+    const s = CONFIG.shop, p = this.player, bz = this.bazooka;
+    const rows = [];
+    const armorMaxed = p.armor >= s.armor;
+    rows.push({
+      label: '🛡 Gilet pare-balles ' + s.armor + ' PV bouclier',
+      price: s.price, done: armorMaxed, fn: () => this.buyArmor(),
+    });
+    rows.push({
+      label: '🚀 Bazooka (5 roquettes offertes)',
+      price: s.bazookaPrice, done: p.hasBazooka, fn: () => this.buyBazooka(),
+    });
+    if (p.hasBazooka) {
+      const rocketsMaxed = bz.rockets >= CONFIG.weapon.bazooka.maxRockets;
+      rows.push({
+        label: '🎆 Roquette (' + bz.rockets + '/' + CONFIG.weapon.bazooka.maxRockets + ' en stock)',
+        price: s.rocketPrice, done: rocketsMaxed, fn: () => this.buyRocket(),
+      });
+    }
+    el.innerHTML = '<div class="shop-title">🛒 Boutique du port <span id="shop-close">✖</span></div>'
+      + rows.map((r, i) =>
+        '<div class="shop-row' + (r.done ? ' off' : '') + '" data-i="' + i + '">'
+        + '<span>' + r.label + '</span>'
+        + '<span class="shop-price">' + (r.done ? '✓ possédé' : r.price + ' €') + '</span></div>').join('');
+    el.querySelectorAll('.shop-row').forEach((row) => {
+      const buy = (e) => {
+        e.preventDefault();
+        const r = rows[+row.dataset.i];
+        if (!r.done) { r.fn(); this.renderShopUi(); } // re-render : prix soldés, états à jour
+      };
+      row.addEventListener('touchstart', buy, { passive: false });
+      row.addEventListener('click', buy);
+    });
+    const close = document.getElementById('shop-close');
+    if (close) {
+      const shut = (e) => { e.preventDefault(); this.closeShopUi(); };
+      close.addEventListener('touchstart', shut, { passive: false });
+      close.addEventListener('click', shut);
+    }
   }
 
   // Le joueur est assez proche du vendeur pour acheter (E / B / T)
@@ -1451,6 +1504,12 @@ export class Game {
       if (tDown && !this.tHeld && this.player.alive && !this.vehicle && this.nearShopKeeper()) this.buyRocket();
       this.tHeld = tDown;
 
+      // Fiche vendeur : s'ouvre toute seule près du vendeur en tactile, se ferme en s'éloignant
+      if (this.touch && this.touch.active && this.player.alive && !this.vehicle) {
+        if (this.nearShopKeeper()) { if (!this.shopUiOpen) this.openShopUi(); }
+        else if (this.shopUiOpen) this.closeShopUi();
+      }
+
       // Molette souris + croix directionnelle (manette) : défilent les armes
       const wheel = Input.wheel;
       if (wheel !== 0 && this.player.alive && !this.vehicle) {
@@ -1698,6 +1757,8 @@ export class Game {
     const kp = this.shop ? this.shop.keeper.group.position : null;
     const pd = kp ? Math.hypot(this.player.group.position.x - kp.x, this.player.group.position.z - kp.z) : Infinity;
     if (pd < CONFIG.shop.interactDistance) {
+      // En tactile, E près du vendeur ouvre la fiche d'achat (gilet/bazooka/roquette)
+      if (this.touch && this.touch.active) { this.openShopUi(); return; }
       this.buyArmor();
       return;
     }
@@ -1725,6 +1786,15 @@ export class Game {
 
   // --- Sélecteur d'armes (E maintenu + molette / D-pad / tap E tactile) ---
   weaponSlots() { return CONFIG.weapon.slots.filter((w) => w !== 'bazooka' || this.player.hasBazooka); }
+
+  // Passe à l'arme suivante dans le sélecteur (bouton 🔫 tactile, tap)
+  cycleWeapon() {
+    const slots = this.weaponSlots();
+    const i = slots.indexOf(this.weapon);
+    this.weapon = slots[(i + 1) % slots.length];
+    this.notice = 'Arme : ' + this.weaponLabel(this.weapon);
+    this.noticeTimer = 1.5;
+  }
   weaponLabel(w) {
     return {
       fist: '✊ Mains nues',
@@ -1758,6 +1828,12 @@ export class Game {
     el.classList.add('open');
     el.innerHTML = this.weaponSlots().map((w, i) =>
       '<span class="wslot' + (i === this.weaponUiSel ? ' sel' : '') + '">' + this.weaponLabel(w) + '</span>').join('');
+    // Cases tapables (tactile) / cliquables (souris) : tap = équiper directement
+    el.querySelectorAll('.wslot').forEach((span, i) => {
+      const pick = (e) => { e.preventDefault(); this.weaponUiSel = i; this.closeWeaponUi(true); };
+      span.addEventListener('touchstart', pick, { passive: false });
+      span.addEventListener('click', pick);
+    });
   }
 
   // Joueur dans le rectangle de la chapelle (repère local, marge 0,8 m comme la maison)

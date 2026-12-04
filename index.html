@@ -144,6 +144,36 @@
         color: #fff;
         outline: 1px solid rgba(255, 200, 60, 0.7);
       }
+      /* Fiche vendeur (boutique) : feuille contextuelle en bas d'écran, tapable */
+      #shop-ui {
+        display: none;
+        position: fixed;
+        left: 50%;
+        bottom: 8px;
+        transform: translateX(-50%);
+        width: min(92vw, 420px);
+        padding: 10px 12px;
+        background: rgba(10, 12, 18, 0.72);
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        border-radius: 14px;
+        z-index: 31;
+        font-size: 15px;
+        color: #e8ecf4;
+      }
+      #shop-ui.open { display: block; }
+      #shop-ui .shop-title {
+        display: flex; justify-content: space-between; align-items: center;
+        font-weight: bold; margin-bottom: 8px; font-size: 16px;
+      }
+      #shop-close { padding: 4px 10px; border-radius: 8px; background: rgba(255,255,255,0.12); }
+      #shop-ui .shop-row {
+        display: flex; justify-content: space-between; align-items: center;
+        padding: 12px 10px; margin-top: 6px;
+        border-radius: 10px; background: rgba(255, 255, 255, 0.08);
+        min-height: 48px; /* cible tactile confortable */
+      }
+      #shop-ui .shop-row.off { opacity: 0.45; }
+      #shop-ui .shop-price { font-weight: bold; color: #ffd23a; white-space: nowrap; margin-left: 10px; }
       #btn-music {
         position: fixed;
         right: 16px;
@@ -244,6 +274,7 @@
       #btn-jump { right: 124px; bottom: 24px; width: 64px; height: 64px; }
       #btn-run  { right: 24px; bottom: 200px; width: 56px; height: 56px; }
       #btn-use  { right: 196px; bottom: 110px; width: 56px; height: 56px; }
+      #btn-weapon { right: 196px; bottom: 186px; width: 56px; height: 56px; font-size: 22px; } /* tap = arme suivante, appui long = sélecteur */
       /* Bouton R (respawn) : caché par défaut, affiché au KO (voir TouchControls.setRespawnVisible) */
       #btn-respawn {
         left: 50%; top: 38%; transform: translate(-50%, -50%);
@@ -258,6 +289,7 @@
     <div id="hud"></div>
     <div id="crosshair"></div>
     <div id="weapon-ui"></div>
+    <div id="shop-ui"></div>
     <div id="btn-music" title="Musique on/off">🔇</div>
     <div id="credits"><div><h1>🏝 EMBIEZ POC — FIN 🏝</h1>Un jeu GTA-like sur l'île des Embiez<br><br>Développé avec Mistral Vibe<br>Moteur : Three.js + Vite<br>Musique : Gymnopédie No.1 d'Erik Satie (domaine public)<br>enregistrement Robin Alciatore — Wikimedia Commons<br>Terrain : IGN RGE ALTI 5 m (D083)<br>Décor : OpenStreetMap (Overpass)<br><br>Merci d'avoir joué ! 🍾</div></div>
     <div id="gameover">GAME OVER</div>
@@ -279,6 +311,7 @@
       <div class="tbtn" id="btn-jump">SAUT</div>
       <div class="tbtn" id="btn-run">COURIR</div>
       <div class="tbtn" id="btn-use">E</div>
+      <div class="tbtn" id="btn-weapon">🔫</div>
       <div class="tbtn" id="btn-respawn">R</div>
     </div>
     <script type="module" src="/src/main.js"></script>

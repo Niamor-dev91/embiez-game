@@ -31,6 +31,15 @@ export class TouchControls {
     this.buildButton('btn-run', 'ShiftLeft');
     this.buildButton('btn-use', 'KeyE');
     this.buildButton('btn-respawn', 'KeyR'); // affiché seulement quand le joueur est KO
+    // Bouton arme : tap court = arme suivante (onWeaponTap), appui long = sélecteur (onWeaponHold)
+    this._weaponT0 = 0;
+    this.buildButton('btn-weapon', null,
+      () => { this._weaponT0 = performance.now(); },
+      () => {
+        const held = performance.now() - this._weaponT0;
+        if (held < 350) { if (this.onWeaponTap) this.onWeaponTap(); }
+        else if (this.onWeaponHold) this.onWeaponHold();
+      });
 
     // Glisser sur le canvas (pas sur un bouton) = regarder autour
     window.addEventListener('touchmove', (e) => {
