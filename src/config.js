@@ -339,6 +339,14 @@ export const CONFIG = {
     speed: 2,          // vitesse de balade (m/s)
   },
 
+  // --- Oiseaux (goélands, pigeons, cormorans) ---
+  birds: {
+    gulls: 7,             // goélands qui tournent au-dessus du port et de la côte
+    pigeons: 9,           // pigeons qui picorent près des maisons
+    pigeonsFleeDist: 7,   // s'envolent si le joueur est à moins de ça (m)
+    cormorants: 5,        // cormorans qui font sécher leurs ailes sur les rochers
+  },
+
   // --- Boutique du port (grande maison avec porte + PNJ vendeur) ---
   shop: {
     houseMaxDistance: 150, // la boutique = la plus grande maison à moins de ça du spawn (m)

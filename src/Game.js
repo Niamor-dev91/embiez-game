@@ -20,6 +20,7 @@ import { TrafficCar, pickTrafficRoads } from './vehicles/TrafficCar.js';
 import { initVehicleHealth, damageVehicle, updateVehicleFx, getSmokeTexture } from './vehicles/VehicleHealth.js';
 import { Boat, dockSpots } from './vehicles/Boat.js';
 import { findField, Horse } from './world/Animals.js';
+import { createBirds } from './world/Birds.js';
 
 import { PoliceHelicopter } from './vehicles/PoliceHelicopter.js';
 
@@ -302,6 +303,9 @@ export class Game {
       }
       console.log('[Animals] champ à (' + field.x.toFixed(0) + ', ' + field.z.toFixed(0) + ') r=' + field.r + ' m | ' + this.horses.length + ' chevaux');
     }
+    // Oiseaux : goélands au-dessus du port, pigeons près des maisons,
+    // cormorans qui sèchent leurs ailes sur les rochers de la côte
+    this.birds = createBirds(this.scene, this.ground);
     this.player = new Player(this.scene, this.ground, colliders);
     this.player.group.visible = false; // FPS : le perso est caché, l'arme = view model revolver
     this.playerCamera = new PlayerCamera(this.canvas, this.camera, this.player, this.ground);
@@ -617,6 +621,7 @@ export class Game {
     for (const b of this.boats) b.reset();
     for (const tc of this.traffic) initVehicleHealth(tc); // PV des voitures de trafic remis à 15
     for (const h of this.horses) h.reset(); // chevaux remis au départ du circuit
+    for (const b of this.birds) b.reset(); // oiseaux repositionnés
     this.spawnClient();
     this.mission = { active: false, timeLeft: 0, done: false };
     this.spawnClientHeli();
@@ -1345,6 +1350,7 @@ export class Game {
     this.updateDayNight(delta);
     this.updateClouds(delta); // cycle de vie des nuages
     for (const h of this.horses) h.update(delta); // chevaux dans le champ
+    for (const b of this.birds) b.update(delta, this.player.group.position); // goélands, pigeons, cormorans
     this.sea.update(delta);
     const onTennis = !this.vehicle && this.tennis.contains(this.player.group.position.x, this.player.group.position.z);
     // Dans la chapelle Sainte-Cécile : mains nues, PV restaurés, personne ne tire sur le joueur
