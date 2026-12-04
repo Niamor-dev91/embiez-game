@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 import { CONFIG } from '../config.js';
 import { mulberry32 } from '../utils/random.js';
+import { resolveCollisions } from '../utils/Collisions.js';
 import osmData from './data/embiez-osm.js';
 
 // Chevaux qui se baladent dans un champ (zone verte sans arbres) au milieu
@@ -70,8 +71,9 @@ export function findField(ground, avoid = []) { // avoid = [{x, z, r}] zones à 
 
 export class Horse {
 
-  constructor(scene, ground, field, seed) {
+  constructor(scene, ground, field, seed, colliders = []) {
     this.ground = ground;
+    this.colliders = colliders; // ne traverse pas les bâtiments / grillages
     this.rand = mulberry32(seed);
     // robe selon le seed (bai, alezan brûlé, noir, gris) avec crins assortis
     const coats = [
@@ -300,6 +302,8 @@ export class Horse {
       this.group.rotation.y += diff * Math.min(1, 6 * delta);
     }
     pos.y = this.ground.heightAt(pos.x, pos.z);
+    // ne traverse pas les bâtiments / grillages / troncs
+    resolveCollisions(pos, 0.55, this.colliders);
     // animation de marche : diagonales en opposition, genou qui plie au
     // passage de la jambe, tête qui broute pendant les pauses, queue qui
     // chasse les mouches et léger cabotage du corps

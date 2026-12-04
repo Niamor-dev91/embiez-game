@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 import { CONFIG } from '../config.js';
 import { mulberry32 } from '../utils/random.js';
+import { resolveCollisions, pointBlocked } from '../utils/Collisions.js';
 import osmData from './data/embiez-osm.js';
 
 // Oiseaux de l'île, mêmes codes visuels que le reste du jeu (formes lisses
@@ -156,10 +157,11 @@ function steer(group, target, speed, turn, delta) {
 // posés occasionnels sur l'eau, les pontons ou la plage
 // ====================================================================
 export class Gull {
-  constructor(scene, ground, center, rand) {
+  constructor(scene, ground, center, rand, colliders = []) {
     this.ground = ground;
     this.rand = rand;
     this.home = center;
+    this.colliders = colliders; // les posés évitent l'intérieur des bâtiments
     this.cruise = 10 + rand() * 18; // altitude de croisière (m)
     this.speed = 6.5 + rand() * 2.5;
     this.phase = rand() * 10;
@@ -167,6 +169,7 @@ export class Gull {
     this.glideDur = 1.4 + rand() * 2;
     this.flapPhase = rand() * 10;
     this.flap = 0.2;
+    this.pets = null; // renseigné par Game : les chats/chiens qui l'effraient
     this.bird = buildBird({
       body: 0xf2f2ee, head: 0xf2f2ee, beak: 0xe8b820, beakLen: 0.09,
       wing: 0xc8ccd0, tip: 0x3a3e44, tail: 0xd8dce0, size: 1,
@@ -193,19 +196,28 @@ export class Gull {
     };
   }
 
-  // spot où se poser : l'eau (il flotte), un ponton ou la plage
+  // spot où se poser : l'eau (il flotte), un ponton ou la plage, jamais
+  // dans un bâtiment ni un grillage
   pickLandingSpot() {
     const pos = this.group.position;
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 12; i++) {
       const a = this.rand() * Math.PI * 2;
       const d = 15 + this.rand() * 55;
       const x = pos.x + Math.cos(a) * d;
       const z = pos.z + Math.sin(a) * d;
+      if (pointBlocked(x, z, this.colliders, 0.4)) continue;
       const h = this.ground.heightAt(x, z);
       if (h <= 0.1) return { x, z, y: 0.16, water: true }; // flotte sur la mer
       if (h < 2) return { x, z, y: h + 0.09, water: false }; // ponton / plage / rocher bas
     }
     return null;
+  }
+
+  // remonte en altitude (fin d'un posé, ou peur d'un chat/du chien)
+  takeoff() {
+    this.state = 'up';
+    this.wp = this.pickWp();
+    this.wp.y = Math.max(this.wp.y, this.cruise);
   }
 
   reset() {
@@ -222,16 +234,22 @@ export class Gull {
     if (this.state === 'float') {
       // posé : flotte/se repose, ailes repliées, regarde autour
       this.floatT -= delta;
+      // un chat ou un chien approche du ponton : il décolle
+      if (this.pets && !this.spot.water) {
+        for (const pet of this.pets) {
+          const p = pet.group.position;
+          if (Math.hypot(pos.x - p.x, pos.z - p.z) < 6) {
+            this.takeoff();
+            return;
+          }
+        }
+      }
       pos.y = this.spot.y + Math.sin(this.phase * 1.4) * (this.spot.water ? 0.05 : 0);
       this.group.rotation.z = Math.sin(this.phase * 0.9) * 0.08; // tangage
       this.bird.head.rotation.y = Math.sin(this.phase * 0.7) * 0.7;
       this.bird.head.rotation.x = Math.sin(this.phase * 0.4) * 0.2;
       setWings(this.bird, 0.06);
-      if (this.floatT <= 0) {
-        this.state = 'up';
-        this.wp = this.pickWp();
-        this.wp.y = Math.max(this.wp.y, this.cruise);
-      }
+      if (this.floatT <= 0) this.takeoff();
       return;
     }
 
@@ -243,6 +261,8 @@ export class Gull {
       this.group.rotation.x = 0.15;
       this.flapPhase += delta * 14;
       setWings(this.bird, 0.4 + Math.sin(this.flapPhase) * 0.45);
+      // à basse altitude, il contourne les bâtiments au lieu de les traverser
+      if (pos.y < 6) resolveCollisions(pos, 0.25, this.colliders);
       if (s.dist < 1.6 && Math.abs(pos.y - this.spot.y) < 0.25) {
         this.state = 'float';
         this.floatT = 5 + this.rand() * 9;
@@ -302,10 +322,12 @@ export class Gull {
 // et font parfois un petit vol spontané
 // ====================================================================
 export class Pigeon {
-  constructor(scene, ground, center, rand) {
+  constructor(scene, ground, center, rand, colliders = []) {
     this.ground = ground;
     this.center = center;
     this.rand = rand;
+    this.colliders = colliders; // ne picore pas dans un salon, ne fuit pas dans un mur
+    this.radius = 0.12;
     this.speed = 0.5 + rand() * 0.3;
     this.state = 'walk'; // walk | wait | fly
     this.wp = this.pickWp();
@@ -313,6 +335,7 @@ export class Pigeon {
     this.bob = rand() * 10;
     this.joyT = 15 + rand() * 30; // prochain petit vol spontané
     this.flySpeed = 5;
+    this.pets = null; // renseigné par Game : les chats/chiens qui le chassent
     this.bird = buildBird({
       body: 0x8a8a92, head: 0x5a5a66, beak: 0x4a4a52, beakLen: 0.05,
       wing: 0x6a6a74, tip: 0x3a3a44, tail: 0x4a4a52, size: 0.45,
@@ -324,14 +347,16 @@ export class Pigeon {
     scene.add(this.group);
   }
 
-  // point au sol (terre) autour du centre du petit groupe
+  // point au sol (terre, hors bâtiments) autour du centre du petit groupe
   pickWp() {
     for (let i = 0; i < 10; i++) {
       const a = this.rand() * Math.PI * 2;
       const r = 2 + this.rand() * 7;
       const x = this.center.x + Math.cos(a) * r;
       const z = this.center.z + Math.sin(a) * r;
-      if (this.ground.heightAt(x, z) > 0.5) return { x, z };
+      if (this.ground.heightAt(x, z) > 0.5 && !pointBlocked(x, z, this.colliders, this.radius)) {
+        return { x, z };
+      }
     }
     return { x: this.center.x, z: this.center.z };
   }
@@ -357,12 +382,15 @@ export class Pigeon {
 
   startFlee(playerPos) {
     const pos = this.group.position;
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 10; i++) {
       const a = Math.atan2(pos.z - playerPos.z, pos.x - playerPos.x) + (this.rand() - 0.5) * 1.6;
       const d = 14 + this.rand() * 8;
       const x = pos.x + Math.cos(a) * d;
       const z = pos.z + Math.sin(a) * d;
-      if (this.ground.heightAt(x, z) > 0.5) { this.startFlight({ x, z }); return; }
+      if (this.ground.heightAt(x, z) > 0.5 && !pointBlocked(x, z, this.colliders, this.radius)) {
+        this.startFlight({ x, z });
+        return;
+      }
     }
     this.startFlight(this.pickWp()); // reste sur place si l'île est finie là
   }
@@ -380,6 +408,8 @@ export class Pigeon {
       this.group.rotation.y = this.fleeYaw;
       setWings(this.bird, 0.35 + Math.sin(this.bob * 30) * 0.6); // battement rapide
       this.bird.head.rotation.x = -0.2; // tête relevée en vol
+      // vol rasant : il contourne les maisons au lieu de les traverser
+      resolveCollisions(pos, this.radius, this.colliders);
       if (p >= 1) {
         this.state = 'wait';
         this.waitT = 0.8 + this.rand() * 2;
@@ -397,6 +427,18 @@ export class Pigeon {
         return;
       }
     }
+    // fuit aussi les chats et les chiens qui approchent (ils le chassent)
+    if (this.pets) {
+      for (const pet of this.pets) {
+        const p = pet.group.position;
+        const dx = pos.x - p.x;
+        const dz = pos.z - p.z;
+        if (dx * dx + dz * dz < 20.25) { // 4,5 m
+          this.startFlee(p);
+          return;
+        }
+      }
+    }
 
     if (this.state === 'wait') {
       this.waitT -= delta;
@@ -409,10 +451,11 @@ export class Pigeon {
       if (this.joyT <= 0 && this.rand() < 0.6) {
         this.joyT = 18 + this.rand() * 35;
         const a = this.rand() * Math.PI * 2;
-        const d = 12 + this.rand() * 16;
         const x = this.center.x + Math.cos(a) * (2 + this.rand() * 12);
         const z = this.center.z + Math.sin(a) * (2 + this.rand() * 12);
-        if (this.ground.heightAt(x, z) > 0.5) this.startFlight({ x, z });
+        if (this.ground.heightAt(x, z) > 0.5 && !pointBlocked(x, z, this.colliders, this.radius)) {
+          this.startFlight({ x, z });
+        }
         return;
       }
     } else {
@@ -436,6 +479,8 @@ export class Pigeon {
       }
     }
     pos.y = this.ground.heightAt(pos.x, pos.z) + 0.06 + Math.abs(Math.sin(this.bob * 9)) * 0.02; // petit dandinement
+    // au sol, il contourne les murs et les troncs
+    resolveCollisions(pos, this.radius, this.colliders);
   }
 }
 
@@ -552,7 +597,7 @@ export class Cormorant {
 // Fabrique : place goélands au-dessus de la mer près du port, pigeons
 // près des maisons, cormorans sur les rochers de la côte
 // ====================================================================
-export function createBirds(scene, ground) {
+export function createBirds(scene, ground, colliders = []) {
   const c = CONFIG.birds;
   const rand = mulberry32(20250607);
   const birds = [];
@@ -569,7 +614,7 @@ export function createBirds(scene, ground) {
   }
   if (centers.length === 0) centers.push({ x: sp.x, z: sp.z - 100 });
   for (let i = 0; i < c.gulls; i++) {
-    birds.push(new Gull(scene, ground, centers[Math.floor(rand() * centers.length)], rand));
+    birds.push(new Gull(scene, ground, centers[Math.floor(rand() * centers.length)], rand, colliders));
   }
 
   // pigeons : à côté des bâtiments du village / du port (pas dedans)
@@ -590,11 +635,13 @@ export function createBirds(scene, ground) {
     const a = Math.floor(rand() * 4) * Math.PI / 2;
     const px = cx + Math.cos(a) * (w + 4);
     const pz = cz + Math.sin(a) * (d + 4);
-    if (ground.heightAt(px, pz) > 0.5) spots.push({ x: px, z: pz });
+    if (ground.heightAt(px, pz) > 0.5 && !pointBlocked(px, pz, colliders, 1)) {
+      spots.push({ x: px, z: pz });
+    }
   }
   if (spots.length === 0) spots.push({ x: sp.x + 20, z: sp.z + 20 });
   for (let i = 0; i < c.pigeons; i++) {
-    birds.push(new Pigeon(scene, ground, spots[Math.floor(rand() * spots.length)], rand));
+    birds.push(new Pigeon(scene, ground, spots[Math.floor(rand() * spots.length)], rand, colliders));
   }
 
   // cormorans : rochers dont le pied est dans l'eau, répartis sur la côte

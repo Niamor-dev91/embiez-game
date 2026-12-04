@@ -355,6 +355,14 @@ export const CONFIG = {
     cormorants: 5,        // cormorans qui font sécher leurs ailes sur les rochers
   },
 
+  // --- Animaux de compagnie (chats et chiens) ---
+  pets: {
+    cats: 6,             // chats qui rôdent près des maisons
+    dogs: 4,             // chiens qui se baladent dans le village
+    catFleeDist: 4,      // le chat s'éloigne si le joueur approche à moins de ça (m)
+    dogFriendDist: 12,   // le chien remue la queue et regarde le joueur (m)
+  },
+
   // --- Boutique du port (grande maison avec porte + PNJ vendeur) ---
   shop: {
     houseMaxDistance: 150, // la boutique = la plus grande maison à moins de ça du spawn (m)

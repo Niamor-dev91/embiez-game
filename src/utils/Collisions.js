@@ -6,6 +6,25 @@ export function buildColliders(buildings) {
   return buildings.map((b) => ({ cx: b.cx, cz: b.cz, w: b.w, d: b.d, yaw: b.yaw }));
 }
 
+// Renvoie true si le point (x, z) est dans un collider (avec une marge) :
+// sert à refuser les waypoints des animaux au milieu d'un bâtiment.
+// Pas de test vertical : conservateur, le point est bloqué à toute altitude.
+export function pointBlocked(x, z, colliders, margin = 0) {
+  if (!colliders || colliders.length === 0) return false;
+  const list = colliders.queryNear ? colliders.queryNear(x, z, margin) : colliders;
+  for (const c of list) {
+    const yaw = c.yaw || 0;
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(yaw);
+    const dxm = x - c.cx;
+    const dzm = z - c.cz;
+    const lx = dxm * cosY - dzm * sinY;
+    const lz = dxm * sinY + dzm * cosY;
+    if (Math.abs(lx) < c.w / 2 + margin && Math.abs(lz) < c.d / 2 + margin) return true;
+  }
+  return false;
+}
+
 // Pousse le cercle A hors du cercle B (A cède, B a la priorité).
 // Utilisé pour les collisions joueur <-> PNJ. Renvoie true si collision.
 export function resolveCircleVsCircle(posA, radiusA, posB, radiusB) {

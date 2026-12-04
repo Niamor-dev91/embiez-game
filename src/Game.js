@@ -21,6 +21,7 @@ import { initVehicleHealth, damageVehicle, updateVehicleFx, getSmokeTexture } fr
 import { Boat, dockSpots } from './vehicles/Boat.js';
 import { findField, Horse } from './world/Animals.js';
 import { createBirds } from './world/Birds.js';
+import { createPets } from './world/Pets.js';
 
 import { PoliceHelicopter } from './vehicles/PoliceHelicopter.js';
 
@@ -301,13 +302,20 @@ export class Game {
     this.horses = [];
     if (field) {
       for (let i = 0; i < CONFIG.animals.count; i++) {
-        this.horses.push(new Horse(this.scene, this.ground, field, 9000 + i));
+        this.horses.push(new Horse(this.scene, this.ground, field, 9000 + i, colliders));
       }
       console.log('[Animals] champ à (' + field.x.toFixed(0) + ', ' + field.z.toFixed(0) + ') r=' + field.r + ' m | ' + this.horses.length + ' chevaux');
     }
     // Oiseaux : goélands au-dessus du port, pigeons près des maisons,
     // cormorans qui sèchent leurs ailes sur les rochers de la côte
-    this.birds = createBirds(this.scene, this.ground);
+    this.birds = createBirds(this.scene, this.ground, colliders);
+    // Chats et chiens : chats qui rôdent près des maisons, chiens qui se
+    // baladent dans le village et remuent la queue pour le joueur
+    this.pets = createPets(this.scene, this.ground, colliders);
+    // la faune se connaît : les chats et les chiens chassent les oiseaux
+    // posés à terre, qui s'envolent quand ils approchent
+    for (const p of this.pets) p.birds = this.birds;
+    for (const b of this.birds) b.pets = this.pets;
     this.player = new Player(this.scene, this.ground, colliders);
     this.player.group.visible = false; // FPS : le perso est caché, l'arme = view model revolver
     this.playerCamera = new PlayerCamera(this.canvas, this.camera, this.player, this.ground);
@@ -635,6 +643,7 @@ export class Game {
     for (const tc of this.traffic) initVehicleHealth(tc); // PV des voitures de trafic remis à 15
     for (const h of this.horses) h.reset(); // chevaux remis au départ du circuit
     for (const b of this.birds) b.reset(); // oiseaux repositionnés
+    for (const p of this.pets) p.reset(); // chats et chiens repositionnés
     this.spawnClient();
     this.mission = { active: false, timeLeft: 0, done: false };
     this.spawnClientHeli();
@@ -1364,6 +1373,7 @@ export class Game {
     this.updateClouds(delta); // cycle de vie des nuages
     for (const h of this.horses) h.update(delta); // chevaux dans le champ
     for (const b of this.birds) b.update(delta, this.player.group.position); // goélands, pigeons, cormorans
+    for (const p of this.pets) p.update(delta, this.player.group.position); // chats et chiens
     this.sea.update(delta);
     const onTennis = !this.vehicle && this.tennis.contains(this.player.group.position.x, this.player.group.position.z);
     // Dans la chapelle Sainte-Cécile : mains nues, PV restaurés, personne ne tire sur le joueur
