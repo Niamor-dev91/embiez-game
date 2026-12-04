@@ -462,6 +462,23 @@ export class Boat {
     emb1.position.set(-0.6, yA + 0.1, -3.1);
     const emb2 = emb1.clone();
     emb2.position.x = 0.6;
+    // 2 cannes à pêche aux coins arrière : tige inclinée vers l'arrière-haut,
+    // poignée + moulinet, fil qui descend dans l'eau (mini-jeu, utils/Fishing.js)
+    for (const sgn of [-1, 1]) {
+      const canne = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.03, 1.7, 6), mat(c.noir));
+      canne.position.set(sgn * 0.78, yA + 0.95, -3.35);
+      canne.rotation.x = -0.9; // penche vers l'arrière-haut
+      const poignee = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.35, 6), mat(c.selle));
+      poignee.rotation.x = Math.PI / 2;
+      poignee.position.set(sgn * 0.78, yA + 0.35, -2.95);
+      const moulinet = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.08, 8), mat(c.lisere));
+      moulinet.rotation.z = Math.PI / 2;
+      moulinet.position.set(sgn * 0.78, yA + 0.38, -3.13);
+      // bout de canne (tige de 1,7 m inclinée à 0,9 rad) -> fil jusqu'à sous l'eau
+      const bout = new THREE.Vector3(sgn * 0.78, yA + 0.95 + Math.sin(0.9) * 0.85, -3.35 - Math.cos(0.9) * 0.85);
+      const fil = stayBetween(bout, new THREE.Vector3(sgn * 0.78, yA - 1.2, bout.z - 0.1), 0.008, mat(0xf5f5f5));
+      this.hull.add(canne, poignee, moulinet, fil);
+    }
     this.hull.add(cabine, vitreAvant, vitreG, vitreD, toit, pareBrise, siegeG, siegeD, m1, m2, emb1, emb2);
   }
 

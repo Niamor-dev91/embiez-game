@@ -240,6 +240,14 @@ export const CONFIG = {
   },
 
   // --- Combat (pistolet, points de vie) ---
+  fishing: {                 // mini-jeu pêche à bord du bateau à moteur
+    biteMin: 4,              // délai min avant que ça morde (s)
+    biteMax: 9,              // délai max avant que ça morde (s)
+    firstWindow: 0.55,       // temps pour le 1er appui quand ça morde (s)
+    chainWindow: 0.45,        // temps entre deux appuis suivants (s)
+    requiredPresses: 3,      // appuis sur TIR pour ferrer le poisson
+    rewardPerFish: 30,       // € par poisson, payés à la sortie du bateau
+  },
   combat: {
     playerHp: 10,            // points de vie du joueur
     npcHp: 3,                // points de vie d'un PNJ

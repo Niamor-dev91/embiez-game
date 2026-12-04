@@ -27,6 +27,7 @@ import { PoliceHelicopter } from './vehicles/PoliceHelicopter.js';
 import { Helicopter, findHilltop } from './vehicles/Helicopter.js';
 import { DebugCamera } from './utils/DebugCamera.js';
 import { Input, pollGamepad } from './utils/Input.js';
+import { Fishing } from './utils/Fishing.js';
 import { resolveCircleVsCircle, attachSpatialIndex, resolveCollisions } from './utils/Collisions.js';
 import { setJetskiPose, addRacket } from './utils/Humanoid.js';
 
@@ -85,6 +86,7 @@ export class Game {
     this.weaponUiEl = null;
     this.notice = '';    // message temporaire (pickup ramassé...)
     this.noticeTimer = 0;
+    this.fishing = new Fishing(); // mini-jeu pêche (bateau à moteur)
     this.timeOfDay = 0.3; // 0..1, 0.25 = midi ; on démarre en journée
     this.isNight = false;
 
@@ -556,6 +558,8 @@ export class Game {
     if (v === this.car && !this.mission.active && !this.mission.done) this.startMission();
     if (v === this.heliVehicle && !this.missionHeli.active && !this.missionHeli.done) this.startMissionHeli(); // prendre l'hélico lance la mission île
     this.playerCamera.target = v.group;
+    // À bord du bateau à moteur : mini-jeu pêche (les 2 cannes à l'arrière)
+    if (v.type === 'moteur') this.fishing.start();
     // En voiture : vue FPV au poste de conduite (cabine cachée) ; hélico/bateaux : 3e personne
     this.playerCamera.driverView = v === this.car || v.driverView === true;
     if (v.setCabinVisible) v.setCabinVisible(false);
@@ -565,6 +569,15 @@ export class Game {
 
   exitVehicle() {
     const v = this.vehicle;
+    // Sortie du bateau à moteur : paie les poissons ferrés (30 € chacun)
+    if (v && v.type === 'moteur' && this.fishing.active) {
+      const { fish, gain } = this.fishing.stop();
+      if (fish > 0) {
+        this.player.money += gain;
+        this.notice = '🎣 ' + fish + ' poisson' + (fish > 1 ? 's' : '') + ' vendu' + (fish > 1 ? 's' : '') + ' : +' + gain + ' € !';
+        this.noticeTimer = 6;
+      }
+    }
     // Voiture de trafic relâchée : elle repart sur sa route toute seule
     if (v && v.isTrafficCar) { v.hijacked = false; v.relocateOnRoad(); }
     this.vehicle = null;
@@ -1425,6 +1438,8 @@ export class Game {
     if (this.mode === 'debug') {
       this.debugCamera.update(delta);
     } else {
+      // Mini-jeu pêche (actif seulement à bord du bateau à moteur)
+      this.fishing.update(delta);
       // Tir du joueur (clic souris ou F) avec cooldown ; toucher un PNJ
       // alerte les policiers
       this.fireCooldown -= delta;
