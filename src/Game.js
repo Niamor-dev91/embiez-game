@@ -2202,7 +2202,7 @@ export class Game {
     b.inPlay = true;
     b.lastHit = p;
     p.swing = t.swingTime; // animation de la raquette (et du bras)
-    this.sound.bounce(0.35, this.player.group.position.distanceTo(from)); // "poc" de raquette
+    this.tennisBounce(0.35, from); // "poc" de raquette (seulement près du court)
   }
 
   // Échange entre les 2 joueurs : déplacement latéral, coups de raquette, balle
@@ -2276,6 +2276,22 @@ export class Game {
     }
   }
 
+  // Volume d'un son de balle de tennis : on ne l'entend que sur le terrain
+  // concerné — plein volume tant qu'on est sur le court, fondu en s'éloignant,
+  // silence au-delà de CONFIG.tennis.soundRange.
+  tennisSoundVolume(from) {
+    const range = CONFIG.tennis.soundRange;
+    const d = this.player.group.position.distanceTo(from);
+    if (d >= range) return 0;
+    return Math.min(1, (range - d) / (0.4 * range));
+  }
+
+  // "poc" d'une balle de tennis, joué seulement si le joueur est sur le terrain
+  tennisBounce(volume, from) {
+    const v = this.tennisSoundVolume(from);
+    if (v > 0.001) this.sound.bounce(volume * v, 0);
+  }
+
   checkRallyReward() {
     const t = CONFIG.tennis;
     if (this.rally >= t.rallyTarget) {
@@ -2325,7 +2341,7 @@ export class Game {
               p.set(xC, yC, zC);
               b.vel.multiplyScalar(0.15);
               b.vel.y = -Math.abs(b.vel.y);
-              this.sound.bounce(0.12, 0);
+              this.tennisBounce(0.12, p);
             }
           }
         }
@@ -2346,11 +2362,11 @@ export class Game {
             b.vel.y = vyNext;
             b.vel.x *= t.ballGroundFriction; // frottement au contact du sol
             b.vel.z *= t.ballGroundFriction;
-            this.sound.bounce(0.05 + 0.16 * Math.min(1, impact / 6), 0); // "poc" du rebond
+            this.tennisBounce(0.05 + 0.16 * Math.min(1, impact / 6), p); // "poc" du rebond
           } else { // 4 rebonds atteints (ou rebond trop faible) : elle arrête de rebondir
             b.vel.set(0, 0, 0);
             b.resting = true;
-            this.sound.bounce(0.05 + 0.1 * Math.min(1, impact / 6), 0);
+            this.tennisBounce(0.05 + 0.1 * Math.min(1, impact / 6), p);
             break;
           }
         }
