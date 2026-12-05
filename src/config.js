@@ -363,6 +363,16 @@ export const CONFIG = {
     dogFriendDist: 12,   // le chien remue la queue et regarde le joueur (m)
   },
 
+  // --- Dauphins au large du port ---
+  dolphins: {
+    count: 12,          // dauphins dans le banc
+    minOffshore: 45,    // distance mini de passage à la côte (m)
+    maxOffshore: 65,    // distance maxi de passage à la côte (m)
+    speed: 6.5,         // vitesse de traversée (m/s)
+    minDelay: 90,       // attente mini entre deux passes (s)
+    maxDelay: 150,      // attente maxi (≈ une fois toutes les 2 minutes)
+  },
+
   // --- Boutique du port (grande maison avec porte + PNJ vendeur) ---
   shop: {
     houseMaxDistance: 150, // la boutique = la plus grande maison à moins de ça du spawn (m)

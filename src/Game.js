@@ -22,6 +22,7 @@ import { Boat, dockSpots } from './vehicles/Boat.js';
 import { findField, Horse } from './world/Animals.js';
 import { createBirds } from './world/Birds.js';
 import { createPets } from './world/Pets.js';
+import { DolphinPod } from './world/Dolphins.js';
 
 import { PoliceHelicopter } from './vehicles/PoliceHelicopter.js';
 
@@ -316,6 +317,8 @@ export class Game {
     // posés à terre, qui s'envolent quand ils approchent
     for (const p of this.pets) p.birds = this.birds;
     for (const b of this.birds) b.pets = this.pets;
+    // dauphins : un banc de 5 passe au large du port toutes les ~2 minutes
+    this.dolphins = new DolphinPod(this.scene, this.ground);
     this.player = new Player(this.scene, this.ground, colliders);
     this.player.group.visible = false; // FPS : le perso est caché, l'arme = view model revolver
     this.playerCamera = new PlayerCamera(this.canvas, this.camera, this.player, this.ground);
@@ -644,6 +647,7 @@ export class Game {
     for (const h of this.horses) h.reset(); // chevaux remis au départ du circuit
     for (const b of this.birds) b.reset(); // oiseaux repositionnés
     for (const p of this.pets) p.reset(); // chats et chiens repositionnés
+    this.dolphins.reset(); // le banc de dauphins reviendra bientôt
     this.spawnClient();
     this.mission = { active: false, timeLeft: 0, done: false };
     this.spawnClientHeli();
@@ -1374,6 +1378,7 @@ export class Game {
     for (const h of this.horses) h.update(delta); // chevaux dans le champ
     for (const b of this.birds) b.update(delta, this.player.group.position); // goélands, pigeons, cormorans
     for (const p of this.pets) p.update(delta, this.player.group.position); // chats et chiens
+    this.dolphins.update(delta); // banc de dauphins au large du port
     this.sea.update(delta);
     const onTennis = !this.vehicle && this.tennis.contains(this.player.group.position.x, this.player.group.position.z);
     // Dans la chapelle Sainte-Cécile : mains nues, PV restaurés, personne ne tire sur le joueur
