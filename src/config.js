@@ -514,9 +514,11 @@ export const CONFIG = {
   },
 
   tennis: {                  // terrains du Racket Club Île-des-Embiez (OSM sport=tennis)
-    surface: 0xc26a45,       // dalle acrylique brique
+    surround: 0x6fae5e,      // pourtour de la dalle, hors court (vert clair)
+    court: 0x1d5c33,         // surface du court lui-même (vert foncé)
     line: 0xf5f5f0,          // lignes blanches
-    net: 0x222228,           // filet
+    net: 0x222228,           // corde du filet
+    netMesh: 0.05,           // taille d'une maille du filet (m)
     pole: 0x2a8a3a,          // poteaux de filet (vert)
     fence: 0x3a3a42,         // poteaux de clôture
     fenceHeight: 2.5,        // hauteur de la clôture (m)

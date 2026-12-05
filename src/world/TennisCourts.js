@@ -30,6 +30,34 @@ function fenceTexture(repeatX, repeatY) {
   return t;
 }
 
+// Maillage carré du filet (transparent entre les cordes : c'est un vrai filet)
+let netTexBase = null;
+function netTexture(repeatX, repeatY) {
+  if (!netTexBase) {
+    const cv = document.createElement('canvas');
+    cv.width = 16; cv.height = 16;
+    const ctx = cv.getContext('2d');
+    ctx.clearRect(0, 0, 16, 16);
+    ctx.strokeStyle = '#1b1b22';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(1, 1, 14, 14); // maille : les bords se raccordent d'un carreau à l'autre
+    netTexBase = new THREE.CanvasTexture(cv);
+    netTexBase.wrapS = netTexBase.wrapT = THREE.RepeatWrapping;
+  }
+  const t = netTexBase.clone();
+  t.needsUpdate = true;
+  t.repeat.set(repeatX, repeatY);
+  return t;
+}
+
+// Panneau de grillage (clôture) ou de filet, transparent entre les mailles
+function meshPane(w, h, tex) {
+  return new THREE.Mesh(
+    new THREE.PlaneGeometry(w, h),
+    new THREE.MeshLambertMaterial({ map: tex, transparent: true, alphaTest: 0.35, side: THREE.DoubleSide, color: 0xbfc4cc })
+  );
+}
+
 export class TennisCourts {
 
   constructor(scene, terrain) {
@@ -82,8 +110,8 @@ export class TennisCourts {
     this.group.add(g);
     const mat = (c) => new THREE.MeshLambertMaterial({ color: c });
 
-    // --- dalle acrylique sur tout le plateau OSM ---
-    const dalle = new THREE.Mesh(new THREE.BoxGeometry(W + 0.8, 0.12, L + 0.8), mat(t.surface)); // marge : couvre le vert OSM peint dessous
+    // --- dalle autour du court : vert clair ---
+    const dalle = new THREE.Mesh(new THREE.BoxGeometry(W + 0.8, 0.12, L + 0.8), mat(t.surround)); // marge : couvre le vert OSM peint dessous
     dalle.position.y = -0.06; // dessus de la dalle = y local 0
     g.add(dalle);
     addOutline(dalle, CONFIG.props.outlineScale, CONFIG.props.outlineColor);
@@ -101,6 +129,10 @@ export class TennisCourts {
         const cg = new THREE.Group();
         cg.position.set(lx, 0, lz);
         g.add(cg);
+        // surface du court : vert foncé (le pourtour de la dalle reste vert clair)
+        const court = new THREE.Mesh(new THREE.BoxGeometry(cw + 1, 0.012, cl + 1), mat(t.court));
+        court.position.y = 0.004; // dessous sous la dalle, dessus juste sous les lignes
+        cg.add(court);
         const line = mat(t.line);
         const mk = (w, d, x, z) => {
           const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.012, d), line);
@@ -121,8 +153,11 @@ export class TennisCourts {
           pole.position.set(s * (cw / 2 + 0.914), 0.535, 0);
           cg.add(pole);
         }
-        const net = new THREE.Mesh(new THREE.BoxGeometry(netW, 0.914, 0.03), mat(t.net));
-        net.position.set(0, 0.457, 0);
+        // filet : un vrai maillage (transparent entre les cordes) sous la bande blanche
+        const netH = 0.914 - 0.08;
+        const net = meshPane(netW, netH, netTexture(netW / t.netMesh, netH / t.netMesh));
+        net.material.color.setHex(0xffffff); // le filet garde la couleur de ses cordes
+        net.position.set(0, netH / 2, 0);
         cg.add(net);
         const tape = new THREE.Mesh(new THREE.BoxGeometry(netW, 0.08, 0.04), line); // bande blanche en haut
         tape.position.set(0, 0.874, 0);
@@ -153,11 +188,7 @@ export class TennisCourts {
       }
     }
     const fencePane = (len, lx, lz, alongX) => {
-      const tex = fenceTexture(len / 2, fh / 2);
-      const pane = new THREE.Mesh(
-        new THREE.PlaneGeometry(len, fh),
-        new THREE.MeshLambertMaterial({ map: tex, transparent: true, alphaTest: 0.35, side: THREE.DoubleSide, color: 0xbfc4cc })
-      );
+      const pane = meshPane(len, fh, fenceTexture(len / 2, fh / 2));
       pane.position.set(lx, fh / 2, lz);
       if (!alongX) pane.rotation.y = Math.PI / 2;
       g.add(pane);
@@ -193,14 +224,27 @@ export class TennisCourts {
           addCollider(s.lx, s.lz - off, seg, false);
           addCollider(s.lx, s.lz + off, seg, false);
         }
-        // la porte elle-même (panneau grillagé, sans collider = on passe) + 2 poteaux
-        fencePane(gp, s.lx, s.lz, s.alongX);
+        // PORTE : 2 battants ouverts vers l'extérieur (aucun panneau en travers de
+        // l'ouverture) => l'accès est visuellement libre, on ne traverse plus le grillage
+        const outX = s.alongX ? 0 : Math.sign(s.lx); // normale extérieure du côté
+        const outZ = s.alongX ? Math.sign(s.lz) : 0;
+        const openAngle = 1.75; // ~100° : battant rabattu contre l'extérieur
         for (const sgn of [-1, 1]) {
-          const px = s.alongX ? s.lx + sgn * gp / 2 : s.lx;
-          const pz = s.alongX ? s.lz : s.lz + sgn * gp / 2;
+          const hx = s.alongX ? s.lx + sgn * gp / 2 : s.lx; // poteau charnière
+          const hz = s.alongX ? s.lz : s.lz + sgn * gp / 2;
           const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, fh + 0.1, 8), mat(t.fence));
-          pole.position.set(px, (fh + 0.1) / 2, pz);
+          pole.position.set(hx, (fh + 0.1) / 2, hz);
           g.add(pole);
+          // direction du battant fermé (du poteau vers le milieu de l'ouverture), puis ouverte
+          const clx = s.alongX ? -sgn : 0, clz = s.alongX ? 0 : -sgn;
+          let dx = clx * Math.cos(openAngle) + outX * Math.sin(openAngle);
+          let dz = clz * Math.cos(openAngle) + outZ * Math.sin(openAngle);
+          const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
+          const leafW = gp / 2;
+          const leaf = meshPane(leafW, fh, fenceTexture(leafW / 2, fh / 2));
+          leaf.position.set(hx + dx * leafW / 2, fh / 2, hz + dz * leafW / 2);
+          leaf.rotation.y = Math.atan2(-dz, dx); // largeur du panneau le long de (dx, dz)
+          g.add(leaf);
         }
       }
     }
