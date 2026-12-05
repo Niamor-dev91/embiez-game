@@ -41,6 +41,8 @@ export class Chapel {
     g.rotation.y = c.yaw; // façade (+z local) tournée vers le spawn/port
     const y0 = this.terrain.heightAt(c.x, c.z); // esplanade devant la chapelle (aplatie)
     const yF = y0 + c.floorRise;                // dallage de la terrasse et de la nef
+    const cosY = Math.cos(c.yaw), sinY = Math.sin(c.yaw);
+    const toWorld = (lx, lz) => [c.x + lx * cosY + lz * sinY, c.z - lx * sinY + lz * cosY];
     const W = c.w, D = c.d, H = c.wallH;         // 12 x 14 m, murs de 5,5 m au-dessus du dallage
     const T = 0.4;                               // épaisseur des murs
     const wallBase = y0 - 0.6;                   // base des murs enfoncée dans le sol
@@ -250,11 +252,12 @@ export class Chapel {
     const murLen = Math.hypot(run, drop), murA = Math.atan2(drop, run);
     for (const s of [-1, 1]) {
       add(box(0.35, 0.8, murLen + 0.3, pierre), s * (st.width / 2 + 0.175), (yP + y0) / 2 + 0.4, z1 + run / 2, murA, 0, 0); // muret incliné
-      // pilier en bas de l'escalier
+      // pilier en bas de l'escalier (base posée sur le vrai sol, même si le replat aplati déborde)
       const px = s * (st.width / 2 + 1.0), pz = z1 + run + 0.9;
-      add(box(0.75, 0.5, 0.75, pierre), px, y0 + 0.25, pz);
-      add(new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 1.7, 10), pierre), px, y0 + 1.35, pz);
-      add(box(0.55, 0.12, 0.55, pierre), px, y0 + 2.2, pz);
+      const pb = this.terrain.heightAt(...toWorld(px, pz));
+      add(box(0.75, 0.5, 0.75, pierre), px, pb + 0.25, pz);
+      add(new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 1.7, 10), pierre), px, pb + 1.35, pz);
+      add(box(0.55, 0.12, 0.55, pierre), px, pb + 2.2, pz);
       // grand pilier blanc à l'angle avant de la terrasse
       const gx = s * (perronW / 2 - 0.5), gz = z1 - 0.4;
       add(box(1.0, 0.9, 1.0, pierre), gx, yP + 0.45, gz); // plinthe
@@ -291,7 +294,6 @@ export class Chapel {
     addOutline(ext, CONFIG.props.outlineScale, CONFIG.props.outlineColor);
 
     // --- Colliders (murs, obstacles en OBB monde ; portes exclues) + plateformes franchissables ---
-    const cosY = Math.cos(c.yaw), sinY = Math.sin(c.yaw);
     const addC = (lx, lz, w, d) => {
       this.colliders.push({
         cx: c.x + lx * cosY + lz * sinY,

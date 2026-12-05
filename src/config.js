@@ -497,8 +497,8 @@ export const CONFIG = {
   },
 
   chapel: {                 // chapelle Sainte-Cécile des Ambiés (OSM way/143014203, près du port)
-    x: -49.7, z: -303.1,    // centre local (empreinte OSM ~12 x 14 m), à ~65 m du spawn
-    yaw: 2.35,              // façade (+z local) tournée vers le spawn / le port
+    x: -50.5, z: -297.8,    // centre = centroïde OSM way/143014203, reculé de ~4,5 m pour ne pas mordre sur la route
+    yaw: 2.96,              // façade (+z local) perpendiculaire à la route devant, tournée vers elle
     w: 12, d: 14, wallH: 5.5, // murs de 5,5 m au-dessus du dallage
     floorRise: 1.0,         // surélévation de la terrasse (perron + nef) au-dessus de l'esplanade
     porchDepth: 1.8,        // profondeur du portique devant la façade
