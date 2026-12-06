@@ -177,6 +177,10 @@ export class Roads {
       // + une fine bande bleue au bord là où le plan mer ondule au-dessus.
       if (surf.kind === 'marina') continue;
       if (surf.kind === 'pitch' && surf.sport === 'tennis') continue; // dalle acrylique posée par TennisCourts (évite les artefacts verts en bord de dalle)
+      // Vignes : PAS de mesh. Leur sol est peint dans la texture du terrain (voir
+      // le constructeur) ; un mesh plat sur ces grands polygones (jusqu'à 370 m)
+      // flottait au-dessus du relief comme une plaque brune traversable.
+      if (surf.kind === 'vineyard') continue;
       const pts = surf.points;
       const { cx, cz } = centroid(pts);
       const color = new THREE.Color(p.surfaceColors[surf.kind] ?? p.surfaceColors.default);
