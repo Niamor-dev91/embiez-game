@@ -503,12 +503,7 @@ export class Game {
     // On ne pousse pas directement pos (la route la réécrit à chaque frame) :
     // on accumule un offset offX/offZ, appliqué dans Npc.update après le suivi
     // de route, avec decay pour revenir à la route quand ils se séparent.
-    const addOff = (npc, x, z) => {
-      npc.offX += x;
-      npc.offZ += z;
-      const m = Math.hypot(npc.offX, npc.offZ);
-      if (m > 2) { npc.offX *= 2 / m; npc.offZ *= 2 / m; } // plafond anti-dérive
-    };
+    const addOff = (npc, x, z) => npc.addPush(x, z); // lissé (max 0,15 m/frame), plafond 2 m
     for (let k = 0; k < n; k++) {
       const p = npcs[k].group.position;
       if (npcs[k].hp <= 0) continue; // morts allongés : on ne les pousse pas
@@ -549,7 +544,9 @@ export class Game {
             if (A.road === B.road && A.sArc !== undefined && B.sArc !== undefined) {
               const ds = A.sArc - B.sArc;
               if (Math.abs(ds) < minD * 2) {
-                const push = (minD - Math.abs(ds)) / 2 * (ds >= 0 ? 1 : -1);
+                // poussée lissée : max 0,15 m par frame le long de la route
+                let push = (minD - Math.abs(ds)) / 2 * (ds >= 0 ? 1 : -1);
+                push = Math.max(-0.15, Math.min(0.15, push));
                 if (A.segLen > 0.01) A.t = Math.max(0, Math.min(1, A.t + push / A.segLen));
                 if (B.segLen > 0.01) B.t = Math.max(0, Math.min(1, B.t - push / B.segLen));
               }
@@ -1346,7 +1343,10 @@ export class Game {
     const v = Math.max(0, Math.min(1, (a - Math.PI) / Math.PI));
     const thNight = Math.PI * Math.pow(v, p);
     this.moonMesh.position.set(Math.cos(thNight) * R, Math.sin(thNight) * R, 0.35 * R);
-    this.moonMesh.visible = sunH < 0.05;
+    // Même marge négative que le soleil (sunH > -0.05) : sinon, au lever/coucher,
+    // la lune (position clampée à l'horizon pendant la journée, y=0) reste
+    // visible un moment -> demi-disque blanc sur l'horizon.
+    this.moonMesh.visible = sunH < -0.05;
     // Étoiles la nuit (opacité progressive)
     const starO = Math.max(0, Math.min(1, -sunH / 0.25));
     this.stars.material.opacity = starO;
@@ -1585,12 +1585,17 @@ export class Game {
                 npc.carHitCooldown = CONFIG.vehicle.npcHitCooldown;
                 damageVehicle(drivenCar, 1, this); // la voiture encaisse aussi (-1 PV)
               }
-              resolveCircleVsCircle(
-                npc.group.position,
-                CONFIG.npc.radius,
-                drivenCar.pos,
-                drivenCar.radius
-              );
+              // Poussée via l'offset du PNJ (lisse) ; la voiture conduite, elle,
+              // est poussée directement (sa position persiste, c'est le joueur qui conduit)
+              resolveCircleVsCircle(drivenCar.pos, drivenCar.radius, npc.group.position, CONFIG.npc.radius);
+              {
+                const nx = npc.group.position.x - drivenCar.pos.x, nz = npc.group.position.z - drivenCar.pos.z;
+                const nd = Math.hypot(nx, nz);
+                const minD = drivenCar.radius + CONFIG.npc.radius;
+                if (nd < minD && nd > 1e-4) {
+                  npc.addPush(nx * ((minD - nd) / nd), nz * ((minD - nd) / nd));
+                }
+              }
             }
           }
         }
@@ -1637,9 +1642,18 @@ export class Game {
               npc.carHitCooldown = CONFIG.vehicle.npcHitCooldown;
               damageVehicle(tc, 1, this); // la voiture de trafic encaisse aussi (-1 PV)
             }
-            // les deux se repoussent (la voiture cède, le PNJ aussi)
-            resolveCircleVsCircle(tc.pos, tc.radius, npc.group.position, CONFIG.npc.radius);
-            resolveCircleVsCircle(npc.group.position, CONFIG.npc.radius, tc.pos, tc.radius);
+            // Le PNJ est poussé hors de la voiture via son offset offX/offZ
+            // (lisse, puis decay) : pas de saut de position. La voiture de
+            // trafic n'est pas poussée : sa position est recalculée depuis sa
+            // route (s) à chaque frame, pousser tc.pos serait annulé.
+            {
+              const nx = npc.group.position.x - tc.pos.x, nz = npc.group.position.z - tc.pos.z;
+              const nd = Math.hypot(nx, nz);
+              const minD = tc.radius + CONFIG.npc.radius;
+              if (nd < minD && nd > 1e-4) {
+                npc.addPush(nx * ((minD - nd) / nd), nz * ((minD - nd) / nd));
+              }
+            }
           }
         }
         if (!this.vehicle

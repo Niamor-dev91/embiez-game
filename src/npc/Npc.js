@@ -174,7 +174,6 @@ export class Npc {
       acc += segLen;
     }
     this.dir = rand() < 0.5 ? 1 : -1;
-    if (this.dir === -1 && this.segIndex === 0) this.segIndex = 1; // éviter points[-1]
 
     // Design par défaut : l'ancien humanoïde procédural (style XIII).
     // Seuls les 18 premiers civils (seed 0..17) utilisent les modèles GLB
@@ -201,8 +200,10 @@ export class Npc {
       : createHumanoid(customColors, customColors ? -1 : seed % CONFIG.npc.variants.length));
     this.group = this.humanoid.group;
     if (isPolice) addGun(this.humanoid, CONFIG.combat.gunColor); // pistolet visible
+    // Segment géométrique toujours [segIndex, segIndex+1] : t est la fraction
+    // sur ce segment, dans le sens de lecture (0 = début, 1 = fin)
     const a = this.road.points[this.segIndex];
-    const b = this.road.points[clampSeg(this.segIndex + this.dir, this.road.points.length)];
+    const b = this.road.points[Math.min(this.segIndex + 1, this.road.points.length - 1)];
     const x = a[0] + (b[0] - a[0]) * this.t;
     const z = a[1] + (b[1] - a[1]) * this.t;
     this.group.position.set(x, ground.heightAt(x, z), z);
@@ -242,6 +243,7 @@ export class Npc {
 
   // player = le joueur ({ group, radius, alive, takeDamage }) ou null
   update(delta, player) {
+    this._pushBudget = 0.25; // budget de poussée offset pour cette frame (voir addPush)
     // Animation skelet/node du modèle GLB (sauf si trop loin du joueur)
     if (this.humanoid.mixer) {
       const pp = player && player.group ? player.group.position : null;
@@ -307,17 +309,20 @@ export class Npc {
       }
     } else {
       // --- Marche le long du chemin ---
+      // Le segment géométrique est toujours [segIndex, segIndex+1] ; `t`
+      // augmente (dir=1) ou diminue (dir=-1) -> trajectoire continue, y compris
+      // au demi-tour aux extrémités (pas de téléportation d'un segment).
       const pts = this.road.points;
       let remaining = p.walkSpeed * delta;
       let guard = 1000;
       while (remaining > 0 && guard-- > 0 && pts.length >= 2) {
         const a = pts[this.segIndex];
-        const b = pts[clampSeg(this.segIndex + this.dir, pts.length)];
+        const b = pts[Math.min(this.segIndex + 1, pts.length - 1)];
         const segLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
         if (segLen < 0.01) { this.advanceSegment(pts); continue; }
-        const distToEnd = (1 - this.t) * segLen;
+        const distToEnd = this.dir === 1 ? (1 - this.t) * segLen : this.t * segLen;
         if (remaining < distToEnd) {
-          this.t += remaining / segLen;
+          this.t += this.dir * (remaining / segLen);
           remaining = 0;
         } else {
           remaining -= distToEnd;
@@ -325,10 +330,12 @@ export class Npc {
         }
       }
       const a = pts[this.segIndex];
-      const b = pts[clampSeg(this.segIndex + this.dir, pts.length)];
+      const b = pts[Math.min(this.segIndex + 1, pts.length - 1)];
       pos.x = a[0] + (b[0] - a[0]) * this.t;
       pos.z = a[1] + (b[1] - a[1]) * this.t;
-      this.group.rotation.y = Math.atan2(b[0] - a[0], b[1] - a[1]);
+      // Le PNJ regarde dans sa direction de marche (pas dans le sens du segment)
+      const fx = b[0] - a[0], fz = b[1] - a[1];
+      this.group.rotation.y = this.dir === 1 ? Math.atan2(fx, fz) : Math.atan2(-fx, -fz);
       this.walkPhase += p.walkSpeed * delta * 2.2;
       setWalkAnimation(this.humanoid, this.walkPhase, 1);
       // arc-length courant sur la route (pour la séparation 1D PNJ<->PNJ
@@ -354,9 +361,23 @@ export class Npc {
     this.offX *= offDecay;
     this.offZ *= offDecay;
     if (player) {
-      resolveCircleVsCircle(pos, p.radius, player.group.position, CONFIG.player.radius);
+      // Le joueur pousse le PNJ via son offset (appliqué au frame suivant, puis
+      // decay) : déplacement lisse, pas de à-coup de position.
+      const dx = pos.x - player.group.position.x, dz = pos.z - player.group.position.z;
+      const dd = Math.hypot(dx, dz);
+      const minD = p.radius + CONFIG.player.radius;
+      if (dd < minD && dd > 1e-4) {
+        this.addPush(dx * ((minD - dd) / dd), dz * ((minD - dd) / dd));
+      }
     }
+    // Bâtiments/arbres : on bride le déplacement de collision à MAXPUSH/frame
+    // pour que le PNJ glisse autour de l'obstacle au lieu de sauter dessus.
+    const px = pos.x, pz = pos.z;
     resolveCollisions(pos, p.radius, this.colliders);
+    const cdx = pos.x - px, cdz = pos.z - pz;
+    const cd = Math.hypot(cdx, cdz);
+    const MAXPUSH = 0.2; // m/frame max
+    if (cd > MAXPUSH) { pos.x = px + (cdx / cd) * MAXPUSH; pos.z = pz + (cdz / cd) * MAXPUSH; }
 
     // --- Pieds sur le terrain ---
     pos.y = this.ground.heightAt(pos.x, pos.z);
@@ -370,16 +391,36 @@ export class Npc {
     }
   }
 
-  // Passe au segment suivant ; demi-tour aux extrémités du chemin
+  // Ajoute une poussée à l'offset de séparation, en lissant : budget global
+  // `_pushBudget` par frame (partagé entre toutes les sources : PNJ, voiture,
+  // joueur) pour que le PNJ ne saute jamais d'un coup. Plafond global 2 m.
+  addPush(x, z) {
+    if (this._pushBudget === undefined) this._pushBudget = 0.25;
+    const m = Math.hypot(x, z);
+    const use = Math.min(m, this._pushBudget);
+    if (use <= 0 || m === 0) return;
+    this._pushBudget -= use;
+    this.offX += (x / m) * use;
+    this.offZ += (z / m) * use;
+    const om = Math.hypot(this.offX, this.offZ);
+    if (om > 2) { this.offX *= 2 / om; this.offZ *= 2 / om; }
+  }
+
+  // Passe au segment suivant ; demi-tour CONTINU aux extrémités du chemin :
+  // on reste sur le dernier segment avec t=1 (bout du chemin) avant de repartir
+  // en arrière, idem t=0 au début -> aucune téléportation.
   advanceSegment(pts) {
     this.segIndex += this.dir;
-    this.t = 0;
     if (this.segIndex >= pts.length - 1) {
       this.segIndex = pts.length - 2;
       this.dir = -1;
+      this.t = 1; // position = extrémité du chemin : on repart d'où on est
     } else if (this.segIndex < 0) {
       this.segIndex = 0;
       this.dir = 1;
+      this.t = 0; // position = début du chemin
+    } else {
+      this.t = this.dir === 1 ? 0 : 1; // jonction continue entre deux segments
     }
   }
 }
