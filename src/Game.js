@@ -83,6 +83,7 @@ export class Game {
     window.pos = () => this.pos(); // console : pos() -> position courante {x, y, z, yaw, vehicle}
     this.inChapel = false;    // joueur dans la chapelle Sainte-Cécile
     this.wasInChapel = false; // pour détecter l'entrée (soin des PV)
+    this.wasSwimming = false; // pour détecter l'entrée dans l'eau (indice plongée)
     this.weapon = 'fist';         // arme courante au depart : mains nues ('revolver' | 'fist')
     this.weaponUiOpen = false;    // sélecteur d'armes affiché
     this.weaponUiSel = 0;         // index de l'arme surlignée dans le sélecteur
@@ -1414,6 +1415,12 @@ export class Game {
       this.noticeTimer = 3;
     }
     this.wasInChapel = inChapel;
+    // Entrée dans l'eau profonde : indice "Espace = plonger"
+    if (this.player.swimming && !this.wasSwimming && this.player.alive) {
+      this.notice = '💧 Nage : maintiens ESPACE pour plonger (tête sous l\'eau)';
+      this.noticeTimer = 4;
+    }
+    this.wasSwimming = this.player.swimming;
     this.updateTennisBalls(delta); // mini-jeu tennis : balles en vol
     this.updateTennisNpc(delta); // PNJ tennis : oscille latéralement (±1 m, lent)
     this.updateRacketSwing(delta); // coup de raquette du joueur (view model)
@@ -1937,8 +1944,23 @@ export class Game {
     let txt;
     if (this.touch && this.touch.setRespawnVisible) this.touch.setRespawnVisible(!this.player.alive);
     if (this.gameOverEl) this.gameOverEl.style.display = this.player.alive ? 'none' : 'flex'; // overlay GAME OVER
-    // Tête sous l'eau : caméra sous la surface de la mer (y < 0) -> voile bleu flouté
-    if (this.underwaterEl) this.underwaterEl.classList.toggle('on', this.camera.position.y < 0);
+    // Partie de l'écran sous l'eau : bande bleue floutée ancrée en bas, dont la
+    // hauteur = fraction de l'écran sous la ligne d'eau. La ligne d'eau (horizon)
+    // dépend du pitch ; la profondeur de la caméra fait monter la bande jusqu'à
+    // couvrir tout l'écran quand la tête est bien sous la surface.
+    if (this.underwaterEl) {
+      const cp = this.camera.position;
+      const surface = this.sea ? this.sea.surfaceYAt(cp.x, cp.z) : 0; // surface ondulée
+      const pitch = this.camera.rotation.x;
+      const tanHalfFov = Math.tan((this.camera.fov * Math.PI / 180) / 2);
+      const horizon = -Math.tan(pitch) / tanHalfFov; // NDC y de la ligne d'eau (+1 = haut)
+      const f = Math.max(0, Math.min(1, (horizon + 1) / 2 + (surface - cp.y) * 0.8));
+      if (f <= 0.001) this.underwaterEl.classList.remove('on');
+      else {
+        this.underwaterEl.classList.add('on');
+        this.underwaterEl.style.height = (f * 100).toFixed(1) + '%';
+      }
+    }
     if (!this.player.alive) {
       txt = this.touch && this.touch.active
         ? 'KO ! Touche le bouton R pour réapparaître'

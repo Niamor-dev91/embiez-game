@@ -190,7 +190,9 @@ export class Player {
     if (this.swimming) {
       this.vy = 0;
       this.onGround = false;
-      pos.y += (-p.swimDepth - pos.y) * Math.min(1, 10 * delta); // remonte doucement à la surface
+      // Espace maintenu = plonger (tête sous l'eau) ; sinon on remonte à la surface
+      const target = Input.isDown('Space') ? -p.diveDepth : -p.swimDepth;
+      pos.y += (target - pos.y) * Math.min(1, 10 * delta);
     } else {
       if (Input.isDown('Space') && this.onGround) this.vy = p.jumpSpeed;
       this.vy -= p.gravity * delta;

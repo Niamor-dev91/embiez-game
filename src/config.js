@@ -75,6 +75,7 @@ export const CONFIG = {
     jumpSpeed: 9,            // impulsion du saut (m/s)
     swimSpeed: 3,            // vitesse en nage (m/s)
     swimDepth: 1.55,         // profondeur min pour nager : tête à la surface (yeux à 1,62 m)
+    diveDepth: 3.2,          // profondeur de plongée (Espace maintenu en nage) : tête sous l'eau
     spawn: { x: -3, z: -349 }, // quai du port de l'île, à côté des pontons (y calé sur le sol)
   },
 

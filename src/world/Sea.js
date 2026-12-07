@@ -27,6 +27,15 @@ export class Sea {
     this.scene.add(this.mesh);
   }
 
+  // Hauteur actuelle de la surface au point monde (x, z) — mêmes sinus que update()
+  surfaceYAt(x, z) {
+    const s = CONFIG.sea;
+    const wave =
+      Math.sin(x * s.waveFrequency + this.time * s.waveSpeed) +
+      Math.sin(z * s.waveFrequency * 1.3 + this.time * s.waveSpeed * 0.8);
+    return (wave * 0.5) * s.waveHeight;
+  }
+
   update(delta) {
     this.time += delta;
     const s = CONFIG.sea;
