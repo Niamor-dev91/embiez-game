@@ -60,6 +60,27 @@
         z-index: 10;
       }
 
+      /* Voile "tête sous l'eau" : flou + teinte bleue quand la caméra passe sous
+         la surface de la mer (y < 0). Posé juste après le canvas : le HUD reste net. */
+      #underwater {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity 0.18s ease, visibility 0.18s;
+        background: rgba(16, 58, 148, 0.38);
+        backdrop-filter: blur(8px) saturate(1.3) brightness(0.85);
+        -webkit-backdrop-filter: blur(8px) saturate(1.3) brightness(0.85);
+      }
+      #underwater.on { opacity: 1; visibility: visible; }
+      @media (max-width: 768px) { /* flou réduit sur smartphone (perf GPU) */
+        #underwater {
+          backdrop-filter: blur(4px) saturate(1.25) brightness(0.88);
+          -webkit-backdrop-filter: blur(4px) saturate(1.25) brightness(0.88);
+        }
+      }
+
       /* Boussole en bas à droite : cercle N/E/S/O + aiguille rouge = cap caméra */
       #minimap {
         position: fixed;
@@ -311,6 +332,7 @@
   </head>
   <body>
     <canvas id="game-canvas"></canvas>
+    <div id="underwater"></div>
     <div id="hud"></div>
     <div id="crosshair"></div>
     <div id="weapon-ui"></div>

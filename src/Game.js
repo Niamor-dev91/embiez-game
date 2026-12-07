@@ -49,6 +49,7 @@ export class Game {
     this.clock = new THREE.Clock();
     this.hud = document.getElementById('hud');
     this.gameOverEl = document.getElementById('gameover'); // overlay "GAME OVER" au KO
+    this.underwaterEl = document.getElementById('underwater'); // voile bleu flouté (tête sous l'eau)
     this.compassNeedle = document.getElementById('compass-needle'); // boussole bas droite
     this.minimap = document.getElementById('minimap'); // mini-carte bas gauche
     this.minimapCtx = this.minimap ? this.minimap.getContext('2d') : null;
@@ -1936,6 +1937,8 @@ export class Game {
     let txt;
     if (this.touch && this.touch.setRespawnVisible) this.touch.setRespawnVisible(!this.player.alive);
     if (this.gameOverEl) this.gameOverEl.style.display = this.player.alive ? 'none' : 'flex'; // overlay GAME OVER
+    // Tête sous l'eau : caméra sous la surface de la mer (y < 0) -> voile bleu flouté
+    if (this.underwaterEl) this.underwaterEl.classList.toggle('on', this.camera.position.y < 0);
     if (!this.player.alive) {
       txt = this.touch && this.touch.active
         ? 'KO ! Touche le bouton R pour réapparaître'
