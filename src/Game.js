@@ -79,6 +79,7 @@ export class Game {
       }
     });
     window.moula = () => this.applyMoulaCheat(); // console : moula()
+    window.pos = () => this.pos(); // console : pos() -> position courante {x, y, z, yaw, vehicle}
     this.inChapel = false;    // joueur dans la chapelle Sainte-Cécile
     this.wasInChapel = false; // pour détecter l'entrée (soin des PV)
     this.weapon = 'fist';         // arme courante au depart : mains nues ('revolver' | 'fist')
@@ -1311,6 +1312,24 @@ export class Game {
   tpHeli() { // pop à côté de l'hélicoptère civil (test)
     const h = this.heliVehicle.pos;
     this.tp(h.x + 4, h.z);
+  }
+
+  // --- Position courante (console F12 : pos()) ---
+  // Renvoie { x, y, z, yaw, vehicle } (position du véhicule si embarqué,
+  // sinon celle du joueur) et l'affiche dans la console.
+  pos() {
+    const v = this.vehicle;
+    const p = v ? v.pos : this.player.group.position;
+    const yaw = v ? v.group.rotation.y : this.playerCamera.yaw;
+    const out = {
+      x: Math.round(p.x * 10) / 10,
+      y: Math.round((p.y || 0) * 10) / 10,
+      z: Math.round(p.z * 10) / 10,
+      yaw: Math.round(yaw * 100) / 100,
+      vehicle: v ? (v === this.heliVehicle ? 'l\'hélicoptère' : this.vehicleLabel(v) || v.type || 'véhicule') : null,
+    };
+    console.log('[pos]', JSON.stringify(out), '-> tp :', `__game.tp(${out.x}, ${out.z})`);
+    return out;
   }
 
   // --- Cycle jour/nuit : 12 min de soleil puis 12 min de lune ---
