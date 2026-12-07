@@ -250,6 +250,13 @@ export const CONFIG = {
     requiredPresses: 3,      // appuis sur TIR pour ferrer le poisson
     rewardPerFish: 30,       // € par poisson, payés à la sortie du bateau
   },
+  train: {                   // petit train touristique (boucle de routes, sans rails)
+    speed: 3.5,              // vitesse de croisière (m/s)
+    wagons: 2,               // wagons tractés
+    wagonGap: 4.6,           // distance entre véhicules le long du circuit (m)
+    wheelRadius: 0.35,       // roues (m)
+    cameraDistance: 18,      // caméra 3e personne (reculée comme les bateaux)
+  },
   combat: {
     playerHp: 10,            // points de vie du joueur
     npcHp: 3,                // points de vie d'un PNJ

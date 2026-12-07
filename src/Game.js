@@ -19,6 +19,7 @@ import { Car } from './vehicles/Car.js';
 import { TrafficCar, pickTrafficRoads } from './vehicles/TrafficCar.js';
 import { initVehicleHealth, damageVehicle, updateVehicleFx, getSmokeTexture } from './vehicles/VehicleHealth.js';
 import { Boat, dockSpots } from './vehicles/Boat.js';
+import { TourTrain } from './vehicles/TourTrain.js';
 import { findField, Horse } from './world/Animals.js';
 import { createBirds } from './world/Birds.js';
 import { createPets } from './world/Pets.js';
@@ -387,6 +388,10 @@ export class Game {
     }));
     for (const f of (CONFIG.boat.dockFixed || [])) docks.push({ x: f.x, z: f.z, yaw: f.yaw, type: f.type }); // Hans 350, bassin d'entrée du port
     this.boats = docks.map((d) => new Boat(this.scene, this.ground, d));
+    // Petit train touristique : boucle fermée sur les routes de l'île
+    // (ajouté dans this.traffic : il hérite de toutes les collisions)
+    this.train = new TourTrain(this.scene, this.ground, colliders);
+    this.traffic.push(this.train);
     console.log('[Boats] ' + this.boats.length + ' bateaux amarrés : '
       + this.boats.map((b) => b.type + (b.lisereColor !== CONFIG.boat.colors.lisere ? ' liseré #' + b.lisereColor.toString(16) : '')).join(', '));
     // Espacer les bateaux trop proches (ex. jetski et voilier vert au même quai) :
@@ -1428,10 +1433,19 @@ export class Game {
     this.updateTennisPair(delta); // les 2 joueurs du court isolé s'échangent la balle
     if (this.vehicle) {
       this.player.group.position.set(this.vehicle.pos.x, this.vehicle.pos.y, this.vehicle.pos.z);
-      // Sur le jetski on voit le joueur assis sur la selle ; ailleurs il reste caché (FPS)
+      // Sur le jetski on voit le joueur assis sur la selle ; dans le petit train
+      // assis dans le 1er wagon ; ailleurs il reste caché (FPS)
       const onJetski = this.vehicle.type === 'jetski';
-      this.player.group.visible = onJetski;
-      if (onJetski) {
+      const onTrain = this.vehicle.type === 'train';
+      this.player.group.visible = onJetski || onTrain;
+      if (onTrain) {
+        const seat = this.vehicle.seatPos();
+        this.player.group.position.set(seat.x, seat.y, seat.z);
+        this.player.group.rotation.order = 'YXZ';
+        this.player.group.rotation.set(0, this.vehicle.group.rotation.y, 0);
+        this.player.group.scale.y = 0.72;      // posture assise
+        setJetskiPose(this.player.humanoid, false); // bras relâchés
+      } else if (onJetski) {
         const vyaw = this.vehicle.group.rotation.y;
         this.player.group.position.x += Math.sin(vyaw) * -0.25; // assis derrière le guidon
         this.player.group.position.z += Math.cos(vyaw) * -0.25;
@@ -2038,22 +2052,6 @@ export class Game {
       this.lastHud = txt;
     }
   }
-
-  // PNJ spécial de la chapelle Sainte-Cécile — DÉSACTIVÉ : le modèle GLB 'tifa'
-  // n'a aucune animation (bras/jambes figés en pose statique, rendu mauvais).
-  // Pour réactiver avec un modèle ANIMÉ : remettre EXTRA_MODELS = ['tifa'] dans
-  // GltfModels.js et rétablir ici setupChapelNpc() (boucle dans la nef :
-  // x = ±0,9 m entre les bancs, z de -4,6 à +5,4 en repère local chapelle).
-  // setupChapelNpc() {
-  //   const c = CONFIG.chapel;
-  //   const cosY = Math.cos(c.yaw), sinY = Math.sin(c.yaw);
-  //   const toWorld = (lx, lz) => [c.x + lx * cosY + lz * sinY, c.z - lx * sinY + lz * cosY];
-  //   const loop = [[0.9, -4.6], [0.9, 5.4], [-0.9, 5.4], [-0.9, -4.6], [0.9, -4.6]]
-  //     .map(([lx, lz]) => toWorld(lx, lz));
-  //   const npc = new Npc(this.scene, this.ground, this.colliders, { points: loop }, 900, false, null, 'tifa');
-  //   npc.sound = this.sound;
-  //   this.npcs.push(npc);
-  // }
 
   // --- Mini-jeu tennis (Racket Club Île-des-Embiez) ---
 

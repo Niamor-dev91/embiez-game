@@ -195,7 +195,8 @@ export class TrafficCar {
       const tt = Math.max(0, Math.min(1, (this.s - cum[this.segIndex]) / segLen));
       this.pos.x = a[0] + (b[0] - a[0]) * tt;
       this.pos.z = a[1] + (b[1] - a[1]) * tt;
-      const yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
+      const yaw = Math.atan2(b[0] - a[0], b[1] - a[1])
+        + (this.dir < 0 ? Math.PI : 0); // en marche arrière le long de la route : la voiture fait face au sens de déplacement (sinon phares vers l'arrière)
       this.group.rotation.y = yaw;
       this.speed = this.dead ? 0 : t.speed * this.dir; // pour la rotation des roues
     }
