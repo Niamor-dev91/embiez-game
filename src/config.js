@@ -191,7 +191,7 @@ export const CONFIG = {
     maxAltitude: 150,      // plafond de vol (m)
     fallGravity: 12,       // gravité de la chute quand on sort de l'hélico en l'air (m/s²)
     radius: 3,             // rayon de collision
-    cameraDistance: 12,    // caméra 3e personne
+    cameraDistance: 16,    // caméra 3e personne
     interactDistance: 4,   // E pour monter à bord
     colors: { body: 0xe8e8e8, dark: 0x8a2a2a, glass: 0x9fc8e8, stripe: 0xd84a2a, rotor: 0x222228, skid: 0x333338 },
   },
@@ -219,7 +219,7 @@ export const CONFIG = {
     friction: 2.5,
     turnSpeed: { voilier: 1.0, hans350: 1.0, moteur: 1.7, jetski: 2.6 }, // rad/s (jetski très maniable)
     interactDistance: { voilier: 5, hans350: 8, moteur: 4.5, jetski: 3.5 }, // E pour monter (hans350 : rayon 5.5 + marge, sinon la collision bloque avant dêtre assez proche)
-    cameraDistance: { voilier: 15, hans350: 17, moteur: 12, jetski: 8.5 }, // caméra 3e personne
+    cameraDistance: { voilier: 19, hans350: 21, moteur: 16, jetski: 12 }, // caméra 3e personne
     floatHeight: 0.35,       // hauteur de flottaison de base
     floatOffset: { voilier: 0, hans350: -0.05, moteur: -0.2, jetski: -0.55 }, // jetski et moteur s'enfoncent : la coque ne survole plus l'eau
     jetskiPitch: 0.09,      // cabrage max (rad) quand le jetski accélère
