@@ -59,6 +59,7 @@ export class Game {
     this.fireCooldown = 0;
     this.lastHud = '';
     this.vehicle = null; // véhicule actif (car ou boat), null = à pied
+    this.burnAcc = 0;    // accumulateur de brûlure (joueur à bord d'un véhicule en feu à 0 PV)
     this.eHeld = false;  // détection de front montant pour la touche E
     this.bHeld = false;  // idem touche B (achat bazooka chez le vendeur)
     this.tHeld = false;  // idem touche T (achat roquette chez le vendeur)
@@ -610,6 +611,7 @@ export class Game {
   // --- Restart complet après un KO (touche R) : le monde est remis à zéro ---
   restart() {
     if (this.vehicle) this.exitVehicle();
+    this.burnAcc = 0;        // plus de brûlure (on sort du véhicule)
     this.player.respawn();   // retour au spawn, PV max
     this.revolver.reset();   // chargeur plein + stock de balles max
     this.bazooka.reset();    // bazooka plus possédé après un KO
@@ -1385,6 +1387,7 @@ export class Game {
     const inChapel = !this.vehicle && this.playerInChapel();
     this.inChapel = inChapel;
     this.player.inChapel = inChapel; // lu par Npc (policiers) et PoliceHelicopter
+    this.player.vehicle = this.vehicle || null; // lu par Npc/PoliceHelicopter : à bord, c'est le véhicule qui encaisse les balles
     if (inChapel && !this.wasInChapel && this.player.alive) {
       this.player.hp = CONFIG.combat.playerHp; // la chapelle remet les PV au max
       this.notice = 'La chapelle Sainte-Cécile vous apaise : PV restaurés.';
@@ -1571,6 +1574,16 @@ export class Game {
         ? this.vehicle : null;
       if (this.vehicle) {
         this.vehicle.update(delta, this.player.alive); // joueur KO = on ne conduit plus
+        // Véhicule en feu (0 PV) avec le joueur à bord : il brûle
+        // (les balles, elles, continuent de toucher le véhicule, pas le joueur)
+        if (this.vehicle.dead && this.player.alive) {
+          this.burnAcc += CONFIG.vehicle.burnDps * delta;
+          const burn = Math.floor(this.burnAcc);
+          if (burn > 0) {
+            this.burnAcc -= burn;
+            this.player.takeDamage(burn);
+          }
+        }
         // En voiture : collisions avec les PNJ (-1 PV, cooldown, on les écarte)
         if (drivenCar) {
           for (const npc of this.npcs) {
@@ -1620,8 +1633,9 @@ export class Game {
           );
         }
       }
-      // Hélicoptère lâché en l'air : il tombe au sol tout seul
-      if (!this.vehicle && this.heliVehicle.falling) this.heliVehicle.updateFall(delta);
+      // Hélicoptère en chute libre : il tombe au sol tout seul (même avec le
+      // joueur à bord : l'hélico est à 0 PV, le joueur brûle dedans)
+      if (this.heliVehicle.falling && (!this.vehicle || this.vehicle === this.heliVehicle)) this.heliVehicle.updateFall(delta);
       // Voitures en circulation : le joueur, les PNJ, la voiturette garée et
       // les autres voitures les font dévier (elles cèdent) ; bloquées par
       // bâtiments/arbres. La voiture piratée par le joueur est exclue (c'est

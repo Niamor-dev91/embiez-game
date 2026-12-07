@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 
 import { addOutline } from '../utils/Outline.js';
+import { damageVehicle } from './VehicleHealth.js';
 
 // Hélicoptère de police : appelé par Game quand le joueur est "recherché"
 // (il a tiré sur un PNJ). Il arrive par les airs, vole en orbite au-dessus du
@@ -293,7 +294,11 @@ export class PoliceHelicopter {
       if (dist < h.range && this.hasLineOfSight(p)) {
         if (this.sound) this.sound.shoot(1, dist); // rafale de l'hélicoptère
         if (Math.random() < h.hitChance) {
-          player.takeDamage(h.damage);
+          // Le joueur est à bord d'un véhicule : c'est le véhicule qui
+          // encaisse la rafale, le personnage est protégé
+          const veh = player.vehicle;
+          if (veh) damageVehicle(veh, h.damage);
+          else player.takeDamage(h.damage);
           this.showTracer(p.x, p.y + 1.0, p.z);
         } else {
           // La rafale passe à côté

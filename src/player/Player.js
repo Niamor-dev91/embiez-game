@@ -22,6 +22,7 @@ export class Player {
     this.walkPhase = 0;
     this.hp = CONFIG.combat.playerHp;
     this.inChapel = false; // vrai quand le joueur est dans la chapelle (personne ne lui tire dessus)
+    this.vehicle = null;   // véhicule embarqué (mis à jour par Game) : à bord, les balles touchent le véhicule
     this.money = 0; // bourse en euros (gagnée via les missions, ex. livraison de pastis)
     this.armor = 0; // points de bouclier (gilet pare-balles boutique), prioritaires sur les PV
     this.hasBazooka = false; // bazooka acheté à la boutique (1000 €)
@@ -121,6 +122,7 @@ export class Player {
     const s = CONFIG.player.spawn;
     this.hp = CONFIG.combat.playerHp;
     this.inChapel = false; // vrai quand le joueur est dans la chapelle (personne ne lui tire dessus)
+    this.vehicle = null;   // véhicule embarqué (mis à jour par Game) : à bord, les balles touchent le véhicule
     this.money = 0; // restart complet : la bourse repart à zéro
     this.armor = 0; // idem pour le bouclier
     this.hasBazooka = false; // idem pour le bazooka

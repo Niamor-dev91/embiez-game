@@ -2,6 +2,7 @@ import { CONFIG } from '../config.js';
 import { createHumanoid, setWalkAnimation, addGun } from '../utils/Humanoid.js';
 import { createGltfPnj, PNJ_MODELS, hasModels } from './GltfModels.js';
 import { resolveCollisions, resolveCircleVsCircle } from '../utils/Collisions.js';
+import { damageVehicle } from '../vehicles/VehicleHealth.js';
 import { mulberry32 } from '../utils/random.js';
 import osmData from '../world/data/embiez-osm.js';
 
@@ -302,7 +303,11 @@ export class Npc {
           if (d < c.policeRange) {
             if (this.sound) this.sound.shoot(0.6, d); // coup de feu du policier
             if (Math.random() < c.policeHitChance) {
-              player.takeDamage(c.damagePerShot);
+              // Le joueur est à bord d'un véhicule : c'est le véhicule qui
+              // encaisse la balle, le personnage est protégé
+              const veh = player.vehicle;
+              if (veh) damageVehicle(veh, c.damagePerShot);
+              else player.takeDamage(c.damagePerShot);
             }
           }
         }

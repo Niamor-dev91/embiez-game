@@ -6,7 +6,9 @@ import { CONFIG } from '../config.js';
 // Chaque véhicule démarre avec CONFIG.vehicle.maxHp PV (15).
 // -1 PV par collision (voiture<->voiture, voiture<->PNJ) et par balle.
 // hp < 10 : fumée blanche ; hp < 5 : fumée noire ; hp = 0 : le véhicule prend
-// feu et tombe en panne. Si le joueur est dedans à ce moment-là, il meurt.
+// feu et tombe en panne. Un personnage à bord est protégé des balles (elles
+// touchent le véhicule), mais il brûle : CONFIG.vehicle.burnDps PV/s tant
+// qu'il reste dans le véhicule en feu (géré dans Game.update).
 
 const MAX_PARTICLES = 24; // sprites de fumée/feu par véhicule (pool)
 
@@ -41,7 +43,10 @@ export function initVehicleHealth(v) {
 }
 
 // Inflige `n` dégâts au véhicule. Retourne true s'il vient de passer à 0 PV
-// (prend feu + panne). Si le joueur conduit ce véhicule, il meurt aussi.
+// (prend feu + panne). Le personnage à bord n'est PAS tué sur le coup : il
+// reste protégé des balles et perd CONFIG.vehicle.burnDps PV/s tant qu'il
+// reste dans le véhicule en feu (brûlure gérée dans Game.update).
+// `game` est conservé pour l'API des appels existants.
 export function damageVehicle(v, n = 1, game = null) {
   if (!v || v.hp === undefined || v.dead) return false;
   v.hp = Math.max(0, v.hp - n);
@@ -50,10 +55,6 @@ export function damageVehicle(v, n = 1, game = null) {
   v.speed = 0;
   if (v.vy !== undefined) v.vy = 0;
   if (v.startFall) v.startFall(); // hélico en l'air : chute libre
-  if (game && game.vehicle === v) {
-    game.exitVehicle(); // on lâche le véhicule (hélico => startFall)
-    if (game.player.alive) game.player.takeDamage(99999); // le joueur meurt aussi
-  }
   return true;
 }
 

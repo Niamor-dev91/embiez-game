@@ -171,6 +171,7 @@ export const CONFIG = {
     charTime: 30,            // temps pour noircir complètement un véhicule en feu (s)
     sinkSpeed: 0.15,         // vitesse de plongée d'un bateau à 0 PV (m/s)
     sinkDepth: -2.8,         // profondeur max de l'épave (m sous le niveau de la mer)
+    burnDps: 3,              // dégâts/s pour un perso à bord d'un véhicule en feu (0 PV)
   },
 
   // --- Hélicoptère civil pilotable (posé en haut d'une colline) ---
