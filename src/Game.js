@@ -26,6 +26,7 @@ import { createPets } from './world/Pets.js';
 import { DolphinPod } from './world/Dolphins.js';
 
 import { PoliceHelicopter } from './vehicles/PoliceHelicopter.js';
+import { MissionBarDuPort } from './missions/MissionBarDuPort.js';
 
 import { Helicopter, findHilltop } from './vehicles/Helicopter.js';
 import { DebugCamera } from './utils/DebugCamera.js';
@@ -303,6 +304,8 @@ export class Game {
     // Boutique du port : grande maison avec une porte + PNJ vendeur
     this.setupShop();
     this.setupHouse(); // maison achetable (icône verte) + PNJ voisin près du spawn
+    // Mission 1 "Le bar du port" : Fernand au bar + hangar + trajet du docker
+    this.mission1 = new MissionBarDuPort(this);
     // 2-3 chevaux qui se baladent dans un champ au milieu de l'île (circuit en 8)
     const field = findField(this.ground, this.tennis.plateaux); // champ hors des terrains de tennis
     this.horses = [];
@@ -496,6 +499,10 @@ export class Game {
     if (this.client) npcs.push(this.client);
     if (this.shop) npcs.push(this.shop.keeper);
     if (this.house) npcs.push(this.house.neighbor);
+    if (this.mission1) {
+      npcs.push(this.mission1.fernand); // Fernand ne traverse personne (et vice versa)
+      if (this.mission1.docker) npcs.push(this.mission1.docker); // docker séparé des passants
+    }
     const n = npcs.length;
     if (n < 2) return;
     for (const npc of npcs) npc.contact = false; // reset : decay des offsets si plus de contact
@@ -657,6 +664,7 @@ export class Game {
     this.dolphins.reset(); // le banc de dauphins reviendra bientôt
     this.spawnClient();
     this.mission = { active: false, timeLeft: 0, done: false };
+    if (this.mission1) this.mission1.reset(); // mission 1 : Fernand re-disponible
     this.spawnClientHeli();
     // Maison reverrouillée (porte fermée) après un restart
     if (this.house) {
@@ -1767,6 +1775,7 @@ export class Game {
       // Mission "Livraison de pastis" : timer + succès si la voiture est assez proche du client
       this.updateMission(delta);
       this.updateMissionHeli(delta);
+      this.mission1.update(delta); // mission 1 : filer le docker (bar du port)
       this.playerCamera.update(delta);
     }
     // Les voitures de circulation avancent dans TOUS les modes (même debug F8)
@@ -1855,9 +1864,11 @@ export class Game {
     return Math.abs(lx) < h.w / 2 + 0.8 && Math.abs(lz) < h.d / 2 + 0.8; // marge 0,8 m (seuil de porte, épaisseur des murs)
   }
 
-  // Interaction E (tap court) : boutique, maison achetable, véhicule le plus proche
+  // Interaction E (tap court) : mission 1 (Fernand), boutique, maison achetable, véhicule le plus proche
   interact() {
     if (this.vehicle) return;
+    // Mission 1 : E près de Fernand = lui parler (lance / relance la filature)
+    if (this.mission1 && this.mission1.tryTalk()) return;
     // Priorité à la boutique : E près du vendeur = acheter le gilet
     const kp = this.shop ? this.shop.keeper.group.position : null;
     const pd = kp ? Math.hypot(this.player.group.position.x - kp.x, this.player.group.position.z - kp.z) : Infinity;
@@ -2036,6 +2047,10 @@ export class Game {
           if (ndd < CONFIG.house.interactDistance) {
             txt += '   |   E : parler au voisin 🗣';
           }
+        }
+        if (this.mission1) {
+          const p = this.mission1.hudPrompt(); // E : parler à Fernand (à côté de lui)
+          if (p) txt += '   |   ' + p;
         }
       }
     }

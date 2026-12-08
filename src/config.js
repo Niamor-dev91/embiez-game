@@ -331,6 +331,30 @@ export const CONFIG = {
     markerHeight: 12,
     markerOpacity: 0.3,
   },
+  // --- Mission 1 "Le bar du port" : filer le docker de nuit, sans se faire repérer ---
+  mission1: {
+    reward: 500,           // € gagnés quand le docker arrive au hangar
+    talkDistance: 3.5,     // E près de Fernand = lui parler (m)
+    fernandPos: { x: 2, z: -357 }, // Fernand, devant le bar du port (à ~10 m du spawn)
+    fernandColors: { body: 0x28508f, head: 0xd8a880, legs: 0x20242e, arms: 0x28508f, hair: 0x4a4438 }, // marinière bleu marine
+    dockerColors: { body: 0xe0a020, head: 0xd8a880, legs: 0x3a3a42, arms: 0xe0a020, hair: 0x1a1a1a }, // gilet jaune : visible de nuit
+    dockerSeed: 777,       // seed du docker (rendu procédural reproductible)
+    startBack: 45,         // départ du docker ~45 m EN AMONT sur le quai (il longe le bar avant d'être filé)
+    hangarMaxDistance: 150, // le hangar est un GROS bâtiment à < 150 m du spawn (hors boutique/maison)
+    hangarMinArea: 400,    // surface min du hangar (m²)
+    markerColor: 0x5090ff, // cylindre BLEU autour de Fernand (à parler)
+    markerRadius: 1.6,
+    markerHeight: 2.6,
+    markerOpacity: 0.35,
+    nightTime: 0.92,       // timeOfDay imposé au début de la filature (22h)
+    spotDistance: 12,      // portée du regard du docker (m)
+    spotAngle: 75,         // demi-angle du cône de vision (degrés) : derrière lui = invisible
+    hearDistance: 3.5,     // il repère le joueur même dans son dos s'il est collé (m)
+    suspicionRate: 0.5,    // remplissage de la jauge /s quand on est vu (de près : x1.4)
+    suspicionDecay: 0.35,  // décroissance de la jauge /s quand on est caché
+    loseDistance: 35,      // au-delà de cette distance, le fil se perd progressivement
+    loseTime: 6,           // secondes cumulées au-delà de loseDistance -> échec
+  },
   house: {
     price: 10000,          // prix de la maison achetable (€)
     minDistance: 25,       // petite maison entre 25 et 140 m du spawn (hors boutique)

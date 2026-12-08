@@ -183,7 +183,7 @@ export class Npc {
     // Si les GLB n'ont pas pu être chargés : fallback procédural pour tous.
     let glb = null;
     if (modelName && hasModels()) {
-      // modèle GLB imposé (ex. PNJ de la chapelle) : prioritaire sur le seed
+      // modèle GLB imposé : prioritaire sur le seed
       try {
         glb = createGltfPnj(modelName);
       } catch (e) {
@@ -321,6 +321,7 @@ export class Npc {
       let remaining = p.walkSpeed * delta;
       let guard = 1000;
       while (remaining > 0 && guard-- > 0 && pts.length >= 2) {
+        if (this.state === 'wait') break; // chemin oneWay : arrivé au bout, on s'arrête
         const a = pts[this.segIndex];
         const b = pts[Math.min(this.segIndex + 1, pts.length - 1)];
         const segLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -414,10 +415,19 @@ export class Npc {
   // Passe au segment suivant ; demi-tour CONTINU aux extrémités du chemin :
   // on reste sur le dernier segment avec t=1 (bout du chemin) avant de repartir
   // en arrière, idem t=0 au début -> aucune téléportation.
+  // Chemin oneWay (missions) : pas de demi-tour, le PNJ s'arrête au bout et
+  // déclenche onArrive (une seule fois).
   advanceSegment(pts) {
     this.segIndex += this.dir;
     if (this.segIndex >= pts.length - 1) {
       this.segIndex = pts.length - 2;
+      if (this.road.oneWay) {
+        this.dir = 1;
+        this.t = 1; // position = extrémité du chemin, immobile
+        this.state = 'wait';
+        if (this.onArrive) { const cb = this.onArrive; this.onArrive = null; cb(); }
+        return;
+      }
       this.dir = -1;
       this.t = 1; // position = extrémité du chemin : on repart d'où on est
     } else if (this.segIndex < 0) {
