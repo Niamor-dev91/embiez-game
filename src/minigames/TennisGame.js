@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 import { CONFIG } from '../config.js';
+import { Npc } from '../npc/Npc.js';
 import { addRacket } from '../utils/Humanoid.js';
 
 // Mini-jeu tennis (Racket Club Île-des-Embiez) : un PNJ qui renvoie les

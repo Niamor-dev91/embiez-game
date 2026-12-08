@@ -80,7 +80,7 @@ export class Hud {
     }
   }
 
-  updateHud() {
+  update() {
     this.updateCompass(); // la boussole tourne même si le texte HUD ne change pas
     this.updateMinimap(); // mini-carte bas gauche
     let txt;

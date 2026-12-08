@@ -554,6 +554,8 @@ export class Game {
   // --- Boutique du port (cf. src/world/Shop.js) : délégués ---
   get shopUiOpen() { return this.shop ? this.shop.uiOpen : false; }
   buyArmor() { if (this.shop) this.shop.buyArmor(); }
+  buyBazooka() { if (this.shop) this.shop.buyBazooka(); }
+  buyRocket() { if (this.shop) this.shop.buyRocket(); }
   nearShopKeeper() { return this.shop ? this.shop.near() : false; }
   openShopUi() { if (this.shop) this.shop.openUi(); }
   closeShopUi() { if (this.shop) this.shop.closeUi(); }
