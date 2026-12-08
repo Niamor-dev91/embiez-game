@@ -261,7 +261,8 @@ export const CONFIG = {
     wagons: 2,               // wagons tractés
     wagonGap: 4.6,           // distance entre véhicules le long du circuit (m)
     wheelRadius: 0.35,       // roues (m)
-    cameraDistance: 18,      // caméra 3e personne (reculée comme les bateaux)
+    cameraDistance: 21,      // caméra 3e personne (reculée : c'est long, un train)
+    cameraHeight: 4,         // surhaussement : vue plongeante agréable en conduite
   },
   combat: {
     playerHp: 10,            // points de vie du joueur

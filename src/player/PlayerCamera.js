@@ -18,6 +18,7 @@ export class PlayerCamera {
     this.ground = ground; // sol solide (terrain + pontons)
     this.target = player.group; // cible suivie : joueur, ou véhicule (Game switch)
     this.driverView = false;    // true = FPV au poste de conduite (voiture)
+    this.heightOffset = 0;      // surhaussement du point visé (par véhicule, ex. train)
     this.yaw = 0;
     this.pitch = 0.35;
     this.enabled = true;
@@ -107,7 +108,7 @@ export class PlayerCamera {
     const cp = Math.cos(this.pitch);
     const desired = new THREE.Vector3(
       target.x + Math.sin(this.yaw) * cp * c.distance,
-      target.y + c.height + Math.sin(this.pitch) * c.distance,
+      target.y + c.height + this.heightOffset + Math.sin(this.pitch) * c.distance,
       target.z + Math.cos(this.yaw) * cp * c.distance
     );
     // Suivi adouci
@@ -115,6 +116,6 @@ export class PlayerCamera {
     // La caméra ne traverse pas le sol
     const groundY = this.ground.heightAt(this.camera.position.x, this.camera.position.z);
     if (this.camera.position.y < groundY + 0.3) this.camera.position.y = groundY + 0.3;
-    this.camera.lookAt(target.x, target.y + c.height, target.z);
+    this.camera.lookAt(target.x, target.y + c.height + this.heightOffset, target.z);
   }
 }

@@ -483,6 +483,7 @@ export class Game {
     if (v === this.car && !this.mission.active && !this.mission.done) this.startMission();
     if (v === this.heliVehicle && !this.missionHeli.active && !this.missionHeli.done) this.startMissionHeli(); // prendre l'hélico lance la mission île
     this.playerCamera.target = v.group;
+    this.playerCamera.heightOffset = v.cameraHeight || 0; // ex. train : vue plongeante
     // Le train se conduit comme une voiture quand le joueur est à bord
     if (v.driven !== undefined) v.driven = true;
     // À bord du bateau à moteur : mini-jeu pêche (les 2 cannes à l'arrière)
@@ -511,6 +512,7 @@ export class Game {
     if (v && v.driven !== undefined) v.driven = false; // le train reprend son circuit
     this.playerCamera.target = this.player.group; // retour en FPS
     this.playerCamera.driverView = false;
+    this.playerCamera.heightOffset = 0;
     if (v.setCabinVisible) v.setCabinVisible(true);
     if (v === this.heliVehicle && v.startFall) v.startFall(); // lâché en l'air : chute libre
     this.playerCamera.distance = CONFIG.playerCamera.distance;

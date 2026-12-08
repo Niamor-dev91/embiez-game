@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 import { CONFIG } from '../config.js';
+import { Input } from '../utils/Input.js';
 import { addOutline } from '../utils/Outline.js';
 import { resolveCollisions } from '../utils/Collisions.js';
 
@@ -35,6 +36,9 @@ export class TourTrain extends TrafficCar {
     this.interactDistance = 8; // généreux : on embarque depuis le trottoir
     this.cameraDistance = CONFIG.train.cameraDistance;
     this.driverView = false; // vue 3e personne derrière le train
+    this.driven = false;     // true quand le joueur est à bord (conduite libre)
+    this.wasDriven = false;
+    this.trail = null;       // traîne de la loco (conduite libre : wagons y accrochés)
 
     // Remplace la carrosserie voiture par locomotive + wagons
     this.group.clear();
@@ -69,11 +73,10 @@ export class TourTrain extends TrafficCar {
     // châssis + caisse arrière (cabine conducteur ouverte derrière)
     add(new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.35, 3.8), m(BLACK)), 0, 0.5, 0);
     add(new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.85, 1.5), m(W)), 0, 1.1, -1.0);
-    // capot avant arrondi (demi-cylindre couché)
-    const capot = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 1.6, 12, 1, false, 0, Math.PI), m(W));
+    // capot avant arrondi (cylindre plein couché, demi enfoncé dans le châssis)
+    const capot = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 1.9, 12), m(W));
     capot.rotation.x = Math.PI / 2;
-    capot.rotation.z = Math.PI; // demi-tambour bombé vers le haut
-    add(capot, 0, 0.85, 0.9);
+    add(capot, 0, 0.85, 0.75);
     // grille ronde à l'avant (cœur du train, comme sur la photo)
     const grille = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.12, 16), m(BLACK));
     grille.rotation.x = Math.PI / 2;
@@ -172,6 +175,7 @@ export class TourTrain extends TrafficCar {
     group.rotation.y = p.yaw;
     const y = ground.heightAt(p.x, p.z);
     group.position.set(p.x, y, p.z);
+    if (first) this.pos.y = y; // vehicle.pos suit le sol (caméra, joueur embarqué)
     const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
     const yF = ground.heightAt(p.x + fx * 1.5, p.z + fz * 1.5);
     const yB = ground.heightAt(p.x - fx * 1.5, p.z - fz * 1.5);
@@ -185,28 +189,120 @@ export class TourTrain extends TrafficCar {
     }
   }
 
-  // Le train avance toujours sur son circuit (même sans joueur à bord) ;
-  // en panne (0 PV) il s'arrête. Overrides TrafficCar.update (pas de conduite).
-  update(delta) {
+  // --- Traîne de la locomotive (positions récentes, la plus récente en 1er) ---
+  // Les wagons s'y accrochent quand le train est conduit comme une voiture.
+  pushTrail() {
+    const p = { x: this.pos.x, z: this.pos.z, yaw: this.group.rotation.y, seg: 0 };
+    if (this.trail.length) {
+      const last = this.trail[0];
+      p.seg = Math.hypot(p.x - last.x, p.z - last.z);
+    }
+    this.trail.unshift(p);
+    // ne garde que ce dont les wagons ont besoin (+ marge)
+    const maxLen = this.wagonOffsets[this.wagonOffsets.length - 1] + 10;
+    let acc = 0;
+    for (let i = 1; i < this.trail.length; i++) {
+      acc += this.trail[i].seg;
+      if (acc > maxLen) { this.trail.length = i + 1; break; }
+    }
+  }
+
+  // Position du wagon à `offset` m derrière la tête de traîne
+  wagonFromTrail(offset) {
+    let acc = 0;
+    for (let i = 1; i < this.trail.length; i++) {
+      acc += this.trail[i].seg;
+      if (acc >= offset) {
+        const a = this.trail[i - 1], b = this.trail[i];
+        const t = 1 - (acc - offset) / Math.max(1e-6, b.seg);
+        return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, yaw: b.yaw };
+      }
+    }
+    const last = this.trail[this.trail.length - 1];
+    return { x: last.x, z: last.z, yaw: last.yaw };
+  }
+
+  // Amorce la traîne avec l'historique du circuit (derrière s), pour que les
+  // wagons soient déjà bien alignés au moment où le joueur prend le volant.
+  // trail[0] = tête (la locomotive), trail[i].seg = distance au maillon précédent.
+  seedTrail() {
+    this.trail = [];
+    const maxLen = this.wagonOffsets[this.wagonOffsets.length - 1] + 10;
+    for (let d = 0; d <= maxLen; d += 1) {
+      const p = this.posAt(this.s - d);
+      const seg = this.trail.length
+        ? Math.hypot(p.x - this.trail[this.trail.length - 1].x, p.z - this.trail[this.trail.length - 1].z)
+        : 0;
+      this.trail.push({ x: p.x, z: p.z, yaw: p.yaw, seg });
+    }
+  }
+
+  // Abscisse du circuit la plus proche de la position (pour reprendre le tour)
+  nearestS() {
+    let best = 0, bd = Infinity;
+    const pts = this.road.points;
+    for (let i = 0; i < pts.length; i++) {
+      const d = Math.hypot(pts[i][0] - this.pos.x, pts[i][1] - this.pos.z);
+      if (d < bd) { bd = d; best = i; }
+    }
+    return this.cum[best];
+  }
+
+  // Deux modes :
+  // - à bord (driven) : le joueur conduit comme une voiture (ZQSD), les wagons
+  //   suivent la traîne de la locomotive
+  // - à quai / quitté : le train reprend son circuit automatique
+  update(delta, alive = true) {
     const t = CONFIG.train;
-    if (!this.dead) this.s = (this.s + t.speed * delta) % this.total;
-    this.dir = 1;
-
-    // locomotive (this.pos / this.group : collisions Game.js)
-    const p0 = this.posAt(this.s);
-    this.pos.x = p0.x;
-    this.pos.z = p0.z;
-    this.place(this.group, p0, delta, true);
-    resolveCollisions(this.pos, this.radius, this.colliders); // bâtiments/arbres
-
-    // wagons qui suivent la même boucle, en retrait sur l'arc
-    for (let i = 0; i < this.wagons.length; i++) {
-      const pw = this.posAt(this.s - this.wagonOffsets[i]);
-      this.place(this.wagons[i], pw, delta, false);
+    if (this.driven && alive && !this.dead) {
+      // --- Conduite par le joueur (même modèle arcade que la voiture) ---
+      if (!this.wasDriven) { this.seedTrail(); this.wasDriven = true; }
+      let throttle = 0;
+      if (Input.isDown('KeyW')) throttle += 1;
+      if (Input.isDown('KeyS')) throttle -= 1;
+      if (throttle > 0) this.speed += t.acceleration * delta;
+      else if (throttle < 0) this.speed -= t.brake * delta;
+      else this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), t.friction * delta);
+      this.speed = Math.max(-t.maxReverseSpeed, Math.min(t.maxSpeed, this.speed));
+      let steer = 0;
+      if (Input.isDown('KeyA')) steer += 1;
+      if (Input.isDown('KeyD')) steer -= 1;
+      const roll = Math.min(1, Math.abs(this.speed) / 2) * Math.sign(this.speed || 1);
+      this.group.rotation.y += steer * t.turnSpeed * delta * roll;
+      const yaw = this.group.rotation.y;
+      this.pos.x += Math.sin(yaw) * this.speed * delta;
+      this.pos.z += Math.cos(yaw) * this.speed * delta;
+      this.place(this.group, { x: this.pos.x, z: this.pos.z, yaw }, delta, true);
+      this.pushTrail();
+      // wagons sur la traîne
+      for (let i = 0; i < this.wagons.length; i++) {
+        this.place(this.wagons[i], this.wagonFromTrail(this.wagonOffsets[i]), delta, false);
+      }
+    } else {
+      // --- Circuit automatique (reprend au point le plus proche après une balade) ---
+      if (this.wasDriven) {
+        this.s = this.nearestS();
+        this.trail = null;
+        this.wasDriven = false;
+      }
+      if (!this.dead) this.s = (this.s + t.speed * delta) % this.total;
+      this.dir = 1;
+      const p0 = this.posAt(this.s);
+      this.pos.x = p0.x;
+      this.pos.z = p0.z;
+      this.place(this.group, p0, delta, true);
+      for (let i = 0; i < this.wagons.length; i++) {
+        this.place(this.wagons[i], this.posAt(this.s - this.wagonOffsets[i]), delta, false);
+      }
+      this.speed = this.dead ? 0 : t.speed;
     }
 
-    this.speed = this.dead ? 0 : t.speed; // pour la rotation des roues
-    for (const w of this.wheels) w.rotation.x += (this.speed * delta) / t.wheelRadius;
+    resolveCollisions(this.pos, this.radius, this.colliders); // bâtiments/arbres
+    // limites du monde
+    const half = this.ground.size / 2 - 2;
+    this.pos.x = Math.max(-half, Math.min(half, this.pos.x));
+    this.pos.z = Math.max(-half, Math.min(half, this.pos.z));
+    for (const w of this.wheels) w.rotation.x += (Math.abs(this.speed) * delta) / t.wheelRadius;
   }
 
   // Remise à zéro du restart : le train repart du début du circuit
