@@ -13,8 +13,10 @@ import { Player } from './player/Player.js';
 import { PlayerCamera } from './player/PlayerCamera.js';
 import { Revolver, buildRacketViewModel } from './player/Revolver.js';
 import { Bazooka } from './player/Bazooka.js';
-import { Npc, pickRoads, pickPoliceRoads, pickClientRoad, nearestRoadPoint, findSmallIsland } from './npc/Npc.js';
+import { Npc, pickRoads, pickPoliceRoads, nearestRoadPoint } from './npc/Npc.js';
 import { loadPnjModels } from './npc/GltfModels.js';
+import { MissionLivraison } from './missions/MissionLivraison.js';
+import { MissionHeli } from './missions/MissionHeli.js';
 import { Car } from './vehicles/Car.js';
 import { TrafficCar, pickTrafficRoads } from './vehicles/TrafficCar.js';
 import { initVehicleHealth, damageVehicle, updateVehicleFx, getSmokeTexture } from './vehicles/VehicleHealth.js';
@@ -331,34 +333,10 @@ export class Game {
       + this.ground.heightAt(hill.x, hill.z).toFixed(1) + ' m | dist spawn '
       + Math.hypot(hill.x - s.x, hill.z - s.z).toFixed(0) + ' m');
 
-    // PNJ client de la mission "Livraison de pastis" : attend immobile sur la
-    // route la plus éloignée du spawn (de l'autre côté de l'île)
-    this.spawnClient();
-    // Cylindre lumineux translucide autour du client (visible pendant la mission)
-    const mi = CONFIG.mission;
-    this.clientMarker = new THREE.Mesh(
-      new THREE.CylinderGeometry(mi.markerRadius, mi.markerRadius, mi.markerHeight, 24, 1, true),
-      new THREE.MeshBasicMaterial({
-        color: mi.markerColor, transparent: true, opacity: mi.markerOpacity,
-        side: THREE.DoubleSide, depthWrite: false, fog: false, // visible de loin
-      })
-    );
-    this.clientMarker.visible = false;
-    this.scene.add(this.clientMarker);
-    this.mission = { active: false, timeLeft: 0, done: false };
-    // Mission hélicoptère : PNJ client sur une petite île + cylindre turquoise
-    this.spawnClientHeli();
-    const mh = CONFIG.missionHeli;
-    this.clientMarkerHeli = new THREE.Mesh(
-      new THREE.CylinderGeometry(mh.markerRadius, mh.markerRadius, mh.markerHeight, 24, 1, true),
-      new THREE.MeshBasicMaterial({
-        color: mh.markerColor, transparent: true, opacity: mh.markerOpacity,
-        side: THREE.DoubleSide, depthWrite: false, fog: false,
-      })
-    );
-    this.clientMarkerHeli.visible = false;
-    this.scene.add(this.clientMarkerHeli);
-    this.missionHeli = { active: false, timeLeft: 0, done: false };
+    // Missions "Livraison de pastis" (voiturette) et hélicoptère (petite île) :
+    // PNJ client + cylindre lumineux + état (cf. src/missions/)
+    this.missionLivraison = new MissionLivraison(this);
+    this.missionHeliCtl = new MissionHeli(this);
 
     // Hélicoptère de police : inactif au départ, appelé quand le joueur est
     // recherché (il a tiré sur un PNJ)
@@ -371,16 +349,13 @@ export class Game {
     attachSpatialIndex(this.colliders);
   }
 
-  // (Re)crée le PNJ client de la mission, sur la route la plus loin du spawn
-  spawnClient() {
-    if (this.client) this.scene.remove(this.client.group);
-    const s = CONFIG.player.spawn;
-    this.client = new Npc(this.scene, this.ground, this.colliders, pickClientRoad(s.x, s.z, this.ground), 779, false);
-    this.client.state = 'wait'; // il attend sa livraison : immobile
-    // Un NOUVEAU PNJ client est défini : la mission peut se relancer
-    // (re-entrer dans la voiture la redéclenche vers ce nouveau client)
-    if (this.mission) this.mission.done = false;
-  }
+  // États des missions livraison/hélico et client "dame" : portés par les
+  // classes de mission (cf. src/missions/) — getters pour l'existant
+  get mission() { return this.missionLivraison.state; }
+  get missionHeli() { return this.missionHeliCtl.state; }
+  get client() { return this.missionLivraison.client; }
+  startMission() { this.missionLivraison.start(); }
+  startMissionHeli() { this.missionHeliCtl.start(); }
 
   // --- Véhicules (voiturette + bateaux) : entrer / sortir avec E ---
 
@@ -570,19 +545,15 @@ export class Game {
     for (const b of this.birds) b.reset(); // oiseaux repositionnés
     for (const p of this.pets) p.reset(); // chats et chiens repositionnés
     this.dolphins.reset(); // le banc de dauphins reviendra bientôt
-    this.spawnClient();
-    this.mission = { active: false, timeLeft: 0, done: false };
+    this.missionLivraison.reset(); // nouveau client + mission réarmée
     if (this.mission1) this.mission1.reset(); // mission 1 : Fernand re-disponible
-    this.spawnClientHeli();
+    this.missionHeliCtl.reset(); // nouveau client île + mission réarmée
     // Maison reverrouillée (porte fermée) après un restart
     if (this.house) {
       this.house.owned = false;
       if (this.colliders.indexOf(this.house.doorLock) < 0) this.colliders.push(this.house.doorLock);
       attachSpatialIndex(this.colliders); // index spatial reconstruit après relock
     }
-    this.missionHeli = { active: false, timeLeft: 0, done: false };
-    this.clientMarkerHeli.visible = false;
-    this.clientMarker.visible = false;
     this.timeOfDay = 0.3; // retour au matin
     this.notice = '';
     this.noticeTimer = 0;
@@ -1133,97 +1104,6 @@ export class Game {
     this.noticeTimer = 5;
   }
 
-  // --- Mission "Livraison de pastis" ---
-  // Déclenchée en prenant la voiturette : amener la voiture à moins de
-  // mission.deliverDistance du PNJ client (de l'autre côté de l'île) en
-  // moins de mission.duration secondes.
-  startMission() {
-    this.mission.active = true;
-    this.mission.done = true; // la mission ne se relance pas à la prochaine entrée
-    this.mission.timeLeft = CONFIG.mission.duration;
-    this.clientMarker.visible = true;
-    this.notice = 'MISSION : livre le pastis au cylindre doré, de l\'autre côté de l\'île !';
-    this.noticeTimer = 5;
-  }
-
-  updateMission(delta) {
-    if (!this.mission.active) return;
-    this.mission.timeLeft -= delta;
-    const c = this.client.group.position;
-    // Le cylindre lumineux suit le client
-    this.clientMarker.position.set(
-      c.x,
-      this.ground.heightAt(c.x, c.z) + CONFIG.mission.markerHeight / 2,
-      c.z
-    );
-    const d = Math.hypot(this.car.pos.x - c.x, this.car.pos.z - c.z);
-    if (d < CONFIG.mission.deliverDistance) {
-      this.mission.active = false;
-      this.clientMarker.visible = false;
-      this.player.money += CONFIG.mission.reward; // la mission rapporte 100 €
-      this.notice = 'Livraison réussie ! 🍾 +' + CONFIG.mission.reward + ' €';
-      this.noticeTimer = 6;
-    } else if (this.mission.timeLeft <= 0) {
-      this.mission.active = false;
-      this.clientMarker.visible = false;
-      this.notice = 'Mission échouée : temps écoulé !';
-      this.noticeTimer = 6;
-    }
-  }
-
-  // --- Mission hélicoptère : livraison de pastis sur une petite île ---
-  // (Re)crée le PNJ client sur une petite île à 400-1000 m de l'hélicoptère
-  spawnClientHeli() {
-    if (this.clientHeli) this.scene.remove(this.clientHeli.group);
-    const h = this.heliVehicle.pos;
-    const m = CONFIG.missionHeli;
-    const spot = findSmallIsland(this.ground, h.x, h.z, m.islandMinDistance, m.islandMaxDistance, m.islandMaxSize)
-      || { x: h.x + m.islandMinDistance, z: h.z };
-    this.clientHeli = new Npc(this.scene, this.ground, this.colliders, null, 780, false);
-    this.clientHeli.group.position.set(spot.x, this.ground.heightAt(spot.x, spot.z), spot.z);
-    this.clientHeli.state = 'wait'; // il attend sa livraison : immobile
-    if (this.buildings && this.buildings.removeRockNear) this.buildings.removeRockNear(spot.x, spot.z, m.clearRadius); // enlève le rocher sur la zone du client
-    if (this.missionHeli) this.missionHeli.done = false;
-    console.log('[MissionHeli] client sur petite île à (' + spot.x.toFixed(0) + ', ' + spot.z.toFixed(0) + ') | '
-      + Math.hypot(spot.x - h.x, spot.z - h.z).toFixed(0) + ' m de l\'hélico');
-  }
-
-  // Déclenchée en prenant l'hélicoptère : amener l'hélico à moins de
-  // missionHeli.deliverDistance (3D) du client en moins de missionHeli.duration s
-  startMissionHeli() {
-    this.missionHeli.active = true;
-    this.missionHeli.done = true; // une seule fois par PNJ client
-    this.missionHeli.timeLeft = CONFIG.missionHeli.duration;
-    this.clientMarkerHeli.visible = true;
-    this.notice = 'MISSION : livre le pastis en hélico au cylindre turquoise sur la petite île ! 1 min !';
-    this.noticeTimer = 5;
-  }
-
-  updateMissionHeli(delta) {
-    if (!this.missionHeli.active) return;
-    this.missionHeli.timeLeft -= delta;
-    const c = this.clientHeli.group.position;
-    // Le cylindre lumineux suit le client
-    this.clientMarkerHeli.position.set(
-      c.x,
-      this.ground.heightAt(c.x, c.z) + CONFIG.missionHeli.markerHeight / 2,
-      c.z
-    );
-    const p = this.heliVehicle.pos;
-    const d = Math.hypot(p.x - c.x, p.y - (c.y + 1), p.z - c.z); // distance 3D hélico <-> client
-    if (d < CONFIG.missionHeli.deliverDistance) {
-      this.missionHeli.active = false;
-      this.clientMarkerHeli.visible = false;
-      this.player.money += CONFIG.missionHeli.reward; // +10 000 $
-      this.notice = 'Livraison réussie ! 🍾 +' + CONFIG.missionHeli.reward + ' $';
-      this.noticeTimer = 6;
-    } else if (this.missionHeli.timeLeft <= 0) {
-      this.missionHeli.active = false;
-      this.clientMarkerHeli.visible = false;
-      this.notice = 'Mission échouée : temps écoulé !';
-      this.noticeTimer = 6;
-    }
-  }
 
   // --- Téléportation de test (console F12 : __game.tp(x, z) / __game.tpHeli()) ---
   tp(x, z) {
@@ -1622,8 +1502,8 @@ export class Game {
       }
 
       // Mission "Livraison de pastis" : timer + succès si la voiture est assez proche du client
-      this.updateMission(delta);
-      this.updateMissionHeli(delta);
+      this.missionLivraison.update(delta); // timer + succès de la livraison voiturette
+      this.missionHeliCtl.update(delta);   // timer + succès de la livraison hélico
       this.mission1.update(delta); // mission 1 : filer le docker (bar du port)
       this.playerCamera.update(delta);
     }
