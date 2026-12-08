@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 import { CONFIG } from '../config.js';
 import { Npc } from '../npc/Npc.js';
+import { addOutline } from '../utils/Outline.js';
 import osmData from '../world/data/embiez-osm.js';
 
 // Mission 1 "Le bar du port" : Fernand, le patron du bar du port, demande au
@@ -73,6 +74,15 @@ export class MissionBarDuPort {
     );
     this.marker.position.set(p.x, g.ground.heightAt(p.x, p.z) + cfg.markerHeight / 2, p.z);
     g.scene.add(this.marker);
+    // Losange doré flottant au-dessus du docker pendant la filature (repérable
+    // de loin, visible à travers le brouillard)
+    this.targetMarker = new THREE.Mesh(
+      new THREE.OctahedronGeometry(cfg.targetMarkerSize),
+      new THREE.MeshBasicMaterial({ color: cfg.targetMarkerColor, fog: false })
+    );
+    addOutline(this.targetMarker, 1.25, CONFIG.props.outlineColor);
+    this.targetMarker.visible = false;
+    g.scene.add(this.targetMarker);
   }
 
   // Hangar = plus gros bâtiment proche du spawn (hors boutique + maison) ;
@@ -181,7 +191,7 @@ export class MissionBarDuPort {
     this.docker = d;
     // La filature se fait DE NUIT : on saute directement à 22h
     g.timeOfDay = cfg.nightTime;
-    g.notice = 'Fernand : "Ce docker vidange un cargo louche… Suis-le jusqu\'au hangar, SANS te faire repérer ! Reste dans son dos." 🌙';
+    g.notice = 'Fernand : "Ce docker vidange un cargo louche… Suis-le jusqu\'au hangar, SANS te faire repérer ! Garde au moins 10 m et reste dans son dos." 🌙';
     g.noticeTimer = 9;
     console.log('[Mission1] filature lancée : docker parti de (' + sx.toFixed(0) + ', ' + sz.toFixed(0) + ')');
   }
@@ -237,11 +247,12 @@ export class MissionBarDuPort {
     if (this.marker) this.marker.visible = true;
   }
 
-  // Le docker voit-il le joueur ? Collé à lui : oui ; dans la portée du regard
-  // ET dans son cône de vision (il regarde devant lui en marchant) : oui.
+  // Le docker voit-il le joueur ? Trop près (même dans son dos) : oui ;
+  // dans la portée du regard ET dans son cône de vision (il regarde devant
+  // lui en marchant) : oui.
   isPlayerSeen(d) {
     const cfg = this.cfg;
-    if (d < cfg.hearDistance) return true;
+    if (d < cfg.minDistance) return true;
     if (d > cfg.spotDistance) return false;
     const dp = this.docker.group.position;
     const pp = this.game.player.group.position;
@@ -261,6 +272,23 @@ export class MissionBarDuPort {
     }
     // Le docker est mis à jour ici (il n'est pas dans this.npcs)
     if (this.docker) this.docker.update(delta, g.player);
+
+    // Losange doré au-dessus de la cible : visible tant que le docker existe
+    if (this.targetMarker) {
+      if (this.docker) {
+        const dp = this.docker.group.position;
+        this.markT = (this.markT || 0) + delta;
+        this.targetMarker.position.set(
+          dp.x,
+          dp.y + cfg.targetMarkerHeight + Math.sin(this.markT * 3) * 0.12, // flotte
+          dp.z
+        );
+        this.targetMarker.rotation.y += delta * 2; // tourne lentement
+        this.targetMarker.visible = true;
+      } else {
+        this.targetMarker.visible = false;
+      }
+    }
 
     if (this.state === 'follow') {
       if (!this.docker) { this.fail('Le docker a disparu !'); return; }

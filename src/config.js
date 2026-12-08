@@ -347,13 +347,16 @@ export const CONFIG = {
     markerHeight: 2.6,
     markerOpacity: 0.35,
     nightTime: 0.92,       // timeOfDay imposé au début de la filature (22h)
-    spotDistance: 12,      // portée du regard du docker (m)
+    minDistance: 10,       // distance mini à garder du docker (m) : plus près, il te remarque même dans son dos
+    spotDistance: 20,      // portée du regard du docker dans son cône de vision (m)
     spotAngle: 75,         // demi-angle du cône de vision (degrés) : derrière lui = invisible
-    hearDistance: 3.5,     // il repère le joueur même dans son dos s'il est collé (m)
     suspicionRate: 0.5,    // remplissage de la jauge /s quand on est vu (de près : x1.4)
     suspicionDecay: 0.35,  // décroissance de la jauge /s quand on est caché
     loseDistance: 35,      // au-delà de cette distance, le fil se perd progressivement
     loseTime: 6,           // secondes cumulées au-delà de loseDistance -> échec
+    targetMarkerColor: 0xffc020, // losange doré flottant au-dessus du docker
+    targetMarkerSize: 0.38,      // taille du losange
+    targetMarkerHeight: 2.4,     // hauteur au-dessus de la tête du docker
   },
   house: {
     price: 10000,          // prix de la maison achetable (€)
