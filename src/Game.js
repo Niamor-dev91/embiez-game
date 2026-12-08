@@ -9,6 +9,7 @@ import { Buildings } from './world/Buildings.js';
 import { Chapel } from './world/Chapel.js';
 import { Vegetation } from './world/Vegetation.js';
 import { TennisCourts } from './world/TennisCourts.js';
+import { Shop } from './world/Shop.js';
 import { Player } from './player/Player.js';
 import { PlayerCamera } from './player/PlayerCamera.js';
 import { Revolver, buildRacketViewModel } from './player/Revolver.js';
@@ -107,7 +108,6 @@ export class Game {
     // Contrôles tactiles (joystick + boutons) si écran tactile ; le glisser
     // sur le canvas fait tourner la caméra via playerCamera.look()
     this.touch = new TouchControls();
-    this.shopUiOpen = false; // fiche vendeur (tactile) ouverte ou non
     this.touch.onLook = (dx, dy) => this.playerCamera.look(dx, dy);
     // Bouton 🔫 : tap = arme suivante, appui long = sélecteur d'armes tapable
     this.touch.onWeaponTap = () => { if (this.player.alive && !this.vehicle && !this.weaponUiOpen) this.cycleWeapon(); };
@@ -211,8 +211,10 @@ export class Game {
     const colliders = [...this.buildings.colliders, ...this.vegetation.colliders, ...this.tennis.colliders, ...this.chapel.colliders]; // chapelle + grillages des courts
     this.colliders = colliders; // réutilisé au restart (recréation des PNJ)
 
-    // Boutique du port : grande maison avec une porte + PNJ vendeur
-    this.setupShop();
+    // Boutique du port : la plus grande maison près du spawn devient la
+    // boutique (porte + vendeur) — cf. src/world/Shop.js
+    const shop = new Shop(this);
+    this.shop = shop.valid ? shop : null;
     this.setupHouse(); // maison achetable (icône verte) + PNJ voisin près du spawn
     // Mission 1 "Le bar du port" : Fernand au bar + hangar + trajet du docker
     this.mission1 = new MissionBarDuPort(this);
@@ -559,253 +561,18 @@ export class Game {
     this.noticeTimer = 0;
   }
 
-  // --- Boutique du port : la plus grande maison près du spawn reçoit une
-  // porte (trou dans le mur : 4 colliders de murs au lieu de la boîte pleine)
-  // et un PNJ vendeur à l'intérieur ---
-  setupShop() {
-    const s = CONFIG.shop;
-    const sp = CONFIG.player.spawn;
-    const idx = this.buildings.biggestNear(sp.x, sp.z, s.houseMaxDistance);
-    if (idx < 0) { this.shop = null; return; }
-    const house = this.buildings.colliders[idx];
-    this.buildings.paintRoof(idx, s.roofColor); // toit jaune pastis : repérable de loin
-    const colliders = this.colliders;
-    colliders.splice(colliders.indexOf(house), 1); // la boîte pleine part
-    const cosY = Math.cos(house.yaw);
-    const sinY = Math.sin(house.yaw);
-    const toWorld = (lx, lz) => ({
-      x: house.cx + lx * cosY + lz * sinY,
-      z: house.cz - lx * sinY + lz * cosY,
-    });
-    const w = house.w, d = house.d, t = s.wallThickness, dw = s.doorWidth;
-    // Façades locales : normale locale, longueur, axe le long du mur
-    const facades = [
-      { n: [0, 1], len: w, axis: 'x' },
-      { n: [0, -1], len: w, axis: 'x' },
-      { n: [1, 0], len: d, axis: 'z' },
-      { n: [-1, 0], len: d, axis: 'z' },
-    ];
-    // La porte va sur la façade la plus proche du spawn
-    let doorFace = facades[0];
-    let bd = Infinity;
-    for (const f of facades) {
-      const mid = f.axis === 'x' ? toWorld(0, f.n[1] * d / 2) : toWorld(f.n[0] * w / 2, 0);
-      const dist = Math.hypot(mid.x - sp.x, mid.z - sp.z);
-      if (dist < bd) { bd = dist; doorFace = f; }
-    }
-    // 4 murs ; la façade de la porte est coupée en deux autour du trou central
-    const walls = [];
-    const bOSM = this.buildings.list[idx];
-    const wallTopY = this.ground.heightAt(house.cx, house.cz) + (bOSM.height || 6);
-    for (const f of facades) {
-      const push = (lx, lz, alongLen) => {
-        const p = toWorld(lx, lz);
-        walls.push(f.axis === 'x'
-          ? { cx: p.x, cz: p.z, w: alongLen, d: t, yaw: house.yaw, maxY: wallTopY }
-          : { cx: p.x, cz: p.z, w: t, d: alongLen, yaw: house.yaw, maxY: wallTopY });
-      };
-      if (f === doorFace) {
-        // Trou décalé de doorOffset (0.5 m) le long du mur : la porte ne tombe
-        // pas sur une fenêtre (les fenêtres sont centrées sur la façade)
-        const off = s.doorOffset;
-        const segL = f.len / 2 + off - dw / 2; // morceau avant le trou
-        const segR = f.len / 2 - off - dw / 2; // morceau après le trou
-        if (segL > 0.01) {
-          const cL = (-f.len / 2 + off - dw / 2) / 2;
-          if (f.axis === 'x') push(cL, f.n[1] * d / 2, segL);
-          else push(f.n[0] * w / 2, cL, segL);
-        }
-        if (segR > 0.01) {
-          const cR = (off + dw / 2 + f.len / 2) / 2;
-          if (f.axis === 'x') push(cR, f.n[1] * d / 2, segR);
-          else push(f.n[0] * w / 2, cR, segR);
-        }
-      } else if (f.axis === 'x') push(0, f.n[1] * d / 2, f.len);
-      else push(f.n[0] * w / 2, 0, f.len);
-    }
-    colliders.push(...walls);
-
-    // Porte visuelle en bois, entrouverte, dans le trou de la façade
-    const dl = doorFace.axis === 'x'
-      ? [s.doorOffset, doorFace.n[1] * (d / 2 + 0.08)]
-      : [doorFace.n[0] * (w / 2 + 0.08), s.doorOffset];
-    const dp = toWorld(dl[0], dl[1]);
-    const door = new THREE.Mesh(
-      new THREE.BoxGeometry(s.doorWidth, s.doorHeight, 0.12),
-      new THREE.MeshLambertMaterial({ color: s.doorColor })
-    );
-    door.position.set(dp.x, this.ground.heightAt(dp.x, dp.z) + s.doorHeight / 2, dp.z);
-    // Dans l'AXE du mur (à peine entreouverte), décalée de doorOffset
-    door.rotation.y = house.yaw + (doorFace.axis === 'z' ? Math.PI / 2 : 0) + 0.12; // entrouverte
-    addOutline(door, 1.06, CONFIG.props.outlineColor);
-    this.scene.add(door);
-
-    // Intérieur de la boutique : plafond beige sous le toit (au-dessus du
-    // joueur, pour ne pas voir le toit jaune de dessous). Sol = terrain tel quel.
-    // (bOSM et wallTopY déjà calculés plus haut pour les murs)
-    const ceil = new THREE.Mesh(
-      new THREE.BoxGeometry(w - 0.4, 0.12, d - 0.4),
-      new THREE.MeshLambertMaterial({ color: s.interiorCeilColor })
-    );
-    ceil.position.set(house.cx, wallTopY - 0.06, house.cz);
-    ceil.rotation.y = house.yaw;
-    this.scene.add(ceil);
-
-    // PNJ vendeur à l'intérieur (immobile, look vert)
-    const keeper = new Npc(this.scene, this.ground, colliders, null, 555, false, s.keeperColors);
-    keeper.group.position.set(house.cx, this.ground.heightAt(house.cx, house.cz), house.cz);
-    keeper.state = 'wait';
-    this.shop = { house, door, keeper, idx };
-    console.log('[Shop] boutique : maison ' + w.toFixed(1) + 'x' + d.toFixed(1) + ' m à '
-      + Math.hypot(house.cx - sp.x, house.cz - sp.z).toFixed(0) + ' m du spawn, '
-      + walls.length + ' murs + porte, vendeur posé');
-  }
-
-  // Achat au vendeur (E à moins de shop.interactDistance) : gilet pare-balles
-  buyArmor() {
-    const s = CONFIG.shop;
-    if (this.player.armor >= s.armor) {
-      this.notice = 'Gilet pare-balles déjà au max (🛡 ' + s.armor + ')';
-      this.noticeTimer = 3;
-      return;
-    }
-    if (this.player.money < s.price) {
-      // Le vendeur oriente le joueur vers la mission pastis : direction de la
-      // dame (client) par rapport au spawn, en 8 points cardinaux.
-      // Repère : +x = est, +z = sud (z = -nord)
-      const c = this.client.group.position;
-      const sp = CONFIG.player.spawn;
-      let a = Math.atan2(c.z - sp.z, c.x - sp.x); // 0 = est, croissant vers le sud
-      if (a < 0) a += Math.PI * 2;
-      const dirs = ['est', 'sud-est', 'sud', 'sud-ouest', 'ouest', 'nord-ouest', 'nord', 'nord-est'];
-      const dir = dirs[Math.round(a / (Math.PI / 4)) % 8];
-      this.notice = 'Pas assez d\'€ ! (' + this.player.money + ' € / ' + s.price + ' €) — la dame qui veut le pastis est au ' + dir + ' ! 🍾';
-      this.noticeTimer = 5;
-      return;
-    }
-    this.player.money -= s.price;
-    this.player.armor = s.armor;
-    this.notice = 'Gilet pare-balles acheté ! 🛡 ' + s.armor + ' (' + this.player.money + ' € restants)';
-    this.noticeTimer = 4;
-  }
+  // --- Boutique du port (cf. src/world/Shop.js) : délégués ---
+  get shopUiOpen() { return this.shop ? this.shop.uiOpen : false; }
+  buyArmor() { if (this.shop) this.shop.buyArmor(); }
+  nearShopKeeper() { return this.shop ? this.shop.near() : false; }
+  openShopUi() { if (this.shop) this.shop.openUi(); }
+  closeShopUi() { if (this.shop) this.shop.closeUi(); }
 
   // Cheat "moula" : +200 000 € à la bourse (taper "moula" dans le jeu, ou moula() en console)
   applyMoulaCheat() {
     this.player.money += CONFIG.cheat.moulaAmount;
     this.notice = '🤑 MOULA ! +' + CONFIG.cheat.moulaAmount.toLocaleString('fr-FR') + ' € (' + this.player.money.toLocaleString('fr-FR') + ' € au total)';
     this.noticeTimer = 4;
-  }
-
-  // --- Fiche vendeur (UI tactile en bas d'écran) ---
-  openShopUi() { this.shopUiOpen = true; this.renderShopUi(); }
-  closeShopUi() { this.shopUiOpen = false; this.renderShopUi(); }
-
-  renderShopUi() {
-    if (!this.shopUiEl) this.shopUiEl = document.getElementById('shop-ui');
-    const el = this.shopUiEl;
-    if (!el) return;
-    if (!this.shopUiOpen) { el.classList.remove('open'); return; }
-    el.classList.add('open');
-    const s = CONFIG.shop, p = this.player, bz = this.bazooka;
-    const rows = [];
-    const armorMaxed = p.armor >= s.armor;
-    rows.push({
-      label: '🛡 Gilet pare-balles ' + s.armor + ' PV bouclier',
-      price: s.price, done: armorMaxed, fn: () => this.buyArmor(),
-    });
-    rows.push({
-      label: '🚀 Bazooka (5 roquettes offertes)',
-      price: s.bazookaPrice, done: p.hasBazooka, fn: () => this.buyBazooka(),
-    });
-    if (p.hasBazooka) {
-      const rocketsMaxed = bz.rockets >= CONFIG.weapon.bazooka.maxRockets;
-      rows.push({
-        label: '🎆 Roquette (' + bz.rockets + '/' + CONFIG.weapon.bazooka.maxRockets + ' en stock)',
-        price: s.rocketPrice, done: rocketsMaxed, fn: () => this.buyRocket(),
-      });
-    }
-    el.innerHTML = '<div class="shop-title">🛒 Boutique du port <span id="shop-close">✖</span></div>'
-      + rows.map((r, i) =>
-        '<div class="shop-row' + (r.done ? ' off' : '') + '" data-i="' + i + '">'
-        + '<span>' + r.label + '</span>'
-        + '<span class="shop-price">' + (r.done ? '✓ possédé' : r.price + ' €') + '</span></div>').join('');
-    el.querySelectorAll('.shop-row').forEach((row) => {
-      const buy = (e) => {
-        e.preventDefault();
-        const r = rows[+row.dataset.i];
-        if (!r.done) { r.fn(); this.renderShopUi(); } // re-render : prix soldés, états à jour
-      };
-      row.addEventListener('touchstart', buy, { passive: false });
-      row.addEventListener('click', buy);
-    });
-    const close = document.getElementById('shop-close');
-    if (close) {
-      const shut = (e) => { e.preventDefault(); this.closeShopUi(); };
-      close.addEventListener('touchstart', shut, { passive: false });
-      close.addEventListener('click', shut);
-    }
-  }
-
-  // Le joueur est assez proche du vendeur pour acheter (E / B / T)
-  nearShopKeeper() {
-    if (!this.shop) return false;
-    const kp = this.shop.keeper.group.position;
-    return Math.hypot(this.player.group.position.x - kp.x, this.player.group.position.z - kp.z)
-      < CONFIG.shop.interactDistance;
-  }
-
-  // Indique au joueur la direction de la dame (client mission pastis) — 8 secteurs
-  clientDirectionHint() {
-    const c = this.client.group.position;
-    const sp = CONFIG.player.spawn;
-    let a = Math.atan2(c.z - sp.z, c.x - sp.x); // 0 = est, croissant vers le sud
-    if (a < 0) a += Math.PI * 2;
-    const dirs = ['est', 'sud-est', 'sud', 'sud-ouest', 'ouest', 'nord-ouest', 'nord', 'nord-est'];
-    return dirs[Math.round(a / (Math.PI / 4)) % 8];
-  }
-
-  // Achat du bazooka (touche B près du vendeur) : 1000 €, 5 roquettes offertes
-  buyBazooka() {
-    const s = CONFIG.shop;
-    if (this.player.hasBazooka) {
-      this.notice = 'Bazooka déjà acheté ! 🚀 (' + this.bazooka.rockets + ' roquettes restantes — T pour en racheter)';
-      this.noticeTimer = 4;
-      return;
-    }
-    if (this.player.money < s.bazookaPrice) {
-      this.notice = 'Pas assez d\'€ pour le bazooka ! (' + this.player.money + ' € / ' + s.bazookaPrice + ' €) — la dame qui veut le pastis est au ' + this.clientDirectionHint() + ' ! 🍾';
-      this.noticeTimer = 5;
-      return;
-    }
-    this.player.money -= s.bazookaPrice;
-    this.player.hasBazooka = true;
-    this.bazooka.rockets = CONFIG.weapon.bazooka.rockets; // 5 roquettes offertes
-    this.notice = 'Bazooka acheté ! 🚀 ' + this.bazooka.rockets + ' roquettes (' + this.player.money + ' € restants)';
-    this.noticeTimer = 4;
-  }
-
-  // Achat d'une roquette (touche T près du vendeur) : 100 € l'unité
-  buyRocket() {
-    const s = CONFIG.shop;
-    if (!this.player.hasBazooka) {
-      this.notice = 'Il te faut d\'abord le bazooka ! (touche B, ' + s.bazookaPrice + ' €) 🚀';
-      this.noticeTimer = 4;
-      return;
-    }
-    if (this.bazooka.rockets >= CONFIG.weapon.bazooka.maxRockets) {
-      this.notice = 'Stock de roquettes au max (' + CONFIG.weapon.bazooka.maxRockets + ') 🚀';
-      this.noticeTimer = 3;
-      return;
-    }
-    if (this.player.money < s.rocketPrice) {
-      this.notice = 'Pas assez d\'€ pour une roquette ! (' + this.player.money + ' € / ' + s.rocketPrice + ' €) — la dame qui veut le pastis est au ' + this.clientDirectionHint() + ' ! 🍾';
-      this.noticeTimer = 5;
-      return;
-    }
-    this.player.money -= s.rocketPrice;
-    this.bazooka.addRocket();
-    this.notice = 'Roquette achetée ! 🚀 ' + this.bazooka.rockets + ' en stock (' + this.player.money + ' € restants)';
-    this.noticeTimer = 3;
   }
 
   // --- Roquettes du bazooka ---
