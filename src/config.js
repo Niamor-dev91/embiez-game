@@ -358,6 +358,39 @@ export const CONFIG = {
     targetMarkerSize: 0.38,      // taille du losange
     targetMarkerHeight: 2.4,     // hauteur au-dessus de la tête du docker
   },
+  // --- Mission 2 "La caisse sens dessus dessous" (après la mission 1) ---
+  mission2: {
+    reward: 750,           // € gagnés en rapportant les 5 caisses au dépôt
+    crateCount: 5,         // caisses de pastis à retrouver
+    cratePickupRadius: 1.8, // distance de ramassage d'une caisse (m)
+    seed: 4242,            // placement de la cache (reproductible)
+    southZMin: 60,         // la cache est côté SUD (z > southZMin)
+    southZMax: 700,        // ... et loin des bords de la grille terrain (marge ~100 m)
+    westXMin: -850,        // idem côté ouest (l'île est rognée à x=-1000)
+    maxElevation: 8,       // cache sur la côte : terrain bas
+    coastElevation: 4,     // privilégie les spots vraiment près de l'eau (h < coastElevation)
+    cacheMinRadius: 12,    // caisses dispersées entre 12 et cacheMaxRadius autour du centre
+    cacheMaxRadius: 40,
+    cacheAlertRadius: 45,  // entrer dans la zone de la cache alerte les gardes (m)
+    awayFromBuildings: 10, // marge autour des bâtiments (m)
+    awayFromRoads: 8,      // marge autour des routes/chemins (m)
+    crateSpacing: 8,       // espacement min entre deux caisses (m)
+    crateColor: 0x8a5a2a,  // caisse en bois
+    crateLidColor: 0x6a4420,
+    markerColor: 0xffc020, // losange doré au-dessus de chaque caisse (comme le docker)
+    markerSize: 0.3,
+    markerHeight: 1.6,
+    dropZoneColor: 0xffc040, // cylindre doré du dépôt (au port, près de Fernand)
+    dropZoneRadius: 2.5,
+    dropZoneHeight: 3,
+    dropZoneOpacity: 0.3,
+    guardCount: 2,         // contrebandiers armés qui patrouillent dans la cache
+    guardSeed: 900,        // seed des gardes (reproductible)
+    guardAlertRadius: 30,  // le garde repère le joueur à moins de ça de lui (m)
+    guardCalmRadius: 90,   // au-delà, le garde se calme et reprend sa ronde
+    guardPatrolRadius: 22, // rayon de la ronde du 1er garde (2e : x1.4) — au milieu des caisses
+    guardColors: { body: 0x4a3a2a, head: 0xd8a880, legs: 0x2a2a2a, arms: 0x4a3a2a, hair: 0x1a1a1a }, // layout sombre
+  },
   house: {
     price: 10000,          // prix de la maison achetable (€)
     minDistance: 25,       // petite maison entre 25 et 140 m du spawn (hors boutique)

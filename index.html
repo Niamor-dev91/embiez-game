@@ -86,9 +86,9 @@
         }
       }
 
-      /* Mission 1 "Le bar du port" : bandeau haut centre (objectif, distance
+      /* Missions (bandeau partagé) : haut centre (objectif, distance
          au docker, jauge de détection). piloté par src/missions/MissionBarDuPort.js */
-      #mission1 {
+      #mission {
         position: fixed;
         top: 14px;
         left: 50%;
@@ -107,8 +107,8 @@
         font-size: 15px;
         text-shadow: 1px 1px 0 #000;
       }
-      #mission1.on { display: block; }
-      #mission1-bar {
+      #mission.on { display: block; }
+      #mission-bar {
         width: 220px;
         height: 10px;
         margin: 6px auto 2px;
@@ -117,15 +117,15 @@
         border-radius: 5px;
         overflow: hidden;
       }
-      #mission1-fill {
+      #mission-fill {
         height: 100%;
         width: 0%;
         background: #40c860; /* vert -> orange -> rouge selon la détection */
         border-radius: 4px;
         transition: width 0.12s linear;
       }
-      #mission1-warn { color: #ff6a50; font-size: 13px; min-height: 16px; }
-      @media (max-width: 768px) { #mission1 { font-size: 13px; max-width: 86vw; } }
+      #mission-warn { color: #ff6a50; font-size: 13px; min-height: 16px; }
+      @media (max-width: 768px) { #mission { font-size: 13px; max-width: 86vw; } }
 
       /* Boussole en bas à droite : cercle N/E/S/O + aiguille rouge = cap caméra */
       #minimap {
@@ -380,12 +380,12 @@
     <canvas id="game-canvas"></canvas>
     <div id="underwater"></div>
     <div id="hud"></div>
-    <div id="mission1">
-      <div id="mission1-obj"></div>
-      <div id="mission1-follow" style="display:none">
-        <div id="mission1-dist"></div>
-        <div id="mission1-bar"><div id="mission1-fill"></div></div>
-        <div id="mission1-warn"></div>
+    <div id="mission">
+      <div id="mission-obj"></div>
+      <div id="mission-follow" style="display:none">
+        <div id="mission-dist"></div>
+        <div id="mission-bar"><div id="mission-fill"></div></div>
+        <div id="mission-warn"></div>
       </div>
     </div>
     <div id="crosshair"></div>

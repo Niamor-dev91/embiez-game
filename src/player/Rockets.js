@@ -103,7 +103,7 @@ export class Rockets {
       const np = n.group.position;
       if (Math.hypot(np.x - x, np.y + 1 - y, np.z - z) < b.explosionRadius) {
         n.takeDamage(b.damage, { x, y, z });
-        hitNpc = true;
+        if (!n.isBandit) hitNpc = true; // un contrebandier touché ne rend pas "recherché"
       }
     }
     for (const v of game.vehicles) {

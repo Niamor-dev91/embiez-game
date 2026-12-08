@@ -32,6 +32,7 @@ import { DolphinPod } from './animals/Dolphins.js';
 
 import { PoliceHelicopter } from './vehicles/PoliceHelicopter.js';
 import { MissionBarDuPort } from './missions/MissionBarDuPort.js';
+import { MissionCaisse } from './missions/MissionCaisse.js';
 import { Clouds } from './world/Clouds.js';
 import { DayNight } from './world/DayNight.js';
 
@@ -213,6 +214,10 @@ export class Game {
     this.house = house.valid ? house : null;
     // Mission 1 "Le bar du port" : Fernand au bar + hangar + trajet du docker
     this.mission1 = new MissionBarDuPort(this);
+    // Mission 2 "La caisse sens dessus dessous" : chaînée après la mission 1
+    this.mission2 = new MissionCaisse(this);
+    this.mission1.next = this.mission2;
+    this.mission2.prev = this.mission1;
     // 2-3 chevaux qui se baladent dans un champ au milieu de l'île (circuit en 8)
     const field = findField(this.ground, this.tennis.plateaux); // champ hors des terrains de tennis
     this.horses = [];
@@ -543,6 +548,7 @@ export class Game {
     this.dolphins.reset(); // le banc de dauphins reviendra bientôt
     this.missionLivraison.reset(); // nouveau client + mission réarmée
     if (this.mission1) this.mission1.reset(); // mission 1 : Fernand re-disponible
+    if (this.mission2) this.mission2.reset(); // mission 2 : caisses re-cachées
     this.missionHeliCtl.reset(); // nouveau client île + mission réarmée
     // Maison reverrouillée (porte fermée) après un restart
     if (this.house) this.house.relock();
@@ -570,6 +576,22 @@ export class Game {
   // --- Maison achetable (cf. src/world/BuyableHouse.js) : délégués ---
   buyHouse() { if (this.house) this.house.buy(); }
   playerInOwnedHouse() { return this.house ? this.house.playerInside() : false; }
+
+  // Repères à dessiner sur la mini-carte (cf. src/ui/Hud.js) : les caisses
+  // restantes de la mission 2 (points dorés) + le dépôt quand tout est ramassé
+  minimapPins() {
+    const pins = [];
+    if (this.mission2 && this.mission2.state === 'active') {
+      for (const c of this.mission2.crates) {
+        if (!c.taken) pins.push({ x: c.x, z: c.z, color: '#ffc020' });
+      }
+      if (this.mission2.dropZone.visible) {
+        const dz = this.mission2.dropZone.position;
+        pins.push({ x: dz.x, z: dz.z, color: '#ffd84a', ring: true });
+      }
+    }
+    return pins;
+  }
 
   // --- Téléportation de test (console F12 : __game.tp(x, z) / __game.tpHeli()) ---
   tp(x, z) {
@@ -713,9 +735,13 @@ export class Game {
           this.fireCooldown = CONFIG.weapon.fist.cooldown;
           const target = this.player.punch(this.npcs, this.camera, this.heli);
           if (target && !target.isHelicopter) {
-            for (const n of this.npcs) if (n.isPolice) n.alerted = true;
-            this.wanted = true;
-            this.wantedTimer = CONFIG.combat.wantedDuration;
+            if (target.isBandit) {
+              target.alerted = true; // contrebandier déjà hostile : il riposte, pas de "recherché"
+            } else {
+              for (const n of this.npcs) if (n.isPolice) n.alerted = true;
+              this.wanted = true;
+              this.wantedTimer = CONFIG.combat.wantedDuration;
+            }
           }
         } else if (this.weapon === 'bazooka') { // lance-roquette : 15 dégâts à l'explosion
           if (this.bazooka.tryShoot()) { // consomme une roquette
@@ -733,11 +759,15 @@ export class Game {
           const target = this.player.shoot(this.npcs, this.camera, this.heli, this.vehicles,
             (v) => damageVehicle(v, 1, this)); // chaque balle = -1 PV au véhicule touché
           if (target && !target.isHelicopter) {
-            // Toucher un PNJ alerte les policiers ET rend le joueur recherché
-            // -> l'hélicoptère de police intervient
-            for (const n of this.npcs) if (n.isPolice) n.alerted = true;
-            this.wanted = true;
-            this.wantedTimer = CONFIG.combat.wantedDuration; // la recherche dure 2 min max
+            if (target.isBandit) {
+              target.alerted = true; // contrebandier déjà hostile : il riposte, pas de "recherché"
+            } else {
+              // Toucher un PNJ alerte les policiers ET rend le joueur recherché
+              // -> l'hélicoptère de police intervient
+              for (const n of this.npcs) if (n.isPolice) n.alerted = true;
+              this.wanted = true;
+              this.wantedTimer = CONFIG.combat.wantedDuration; // la recherche dure 2 min max
+            }
           }
         }
       }
@@ -971,6 +1001,7 @@ export class Game {
       this.missionLivraison.update(delta); // timer + succès de la livraison voiturette
       this.missionHeliCtl.update(delta);   // timer + succès de la livraison hélico
       this.mission1.update(delta); // mission 1 : filer le docker (bar du port)
+      this.mission2.update(delta); // mission 2 : fouiller la cache de la côte sud
       this.playerCamera.update(delta);
     }
     // Les voitures de circulation avancent dans TOUS les modes (même debug F8)

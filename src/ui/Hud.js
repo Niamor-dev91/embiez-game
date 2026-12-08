@@ -51,6 +51,26 @@ export class Hud {
       this.minimapWater = wc;
     }
     ctx.drawImage(this.minimapWater, 0, 0);
+    // Repères de mission (fournis par game.minimapPins()) : caisses de la
+    // mission 2 (points dorés), dépôt (cercle) — dessinés sous la flèche joueur
+    const pins = this.game.minimapPins ? this.game.minimapPins() : [];
+    for (const pin of pins) {
+      const qx = ((pin.x + size / 2) / size) * S;
+      const qy = ((pin.z + size / 2) / size) * S; // nord (-z) en haut
+      ctx.beginPath();
+      ctx.arc(qx, qy, pin.ring ? 4.5 : 3, 0, Math.PI * 2);
+      if (pin.ring) {
+        ctx.strokeStyle = pin.color;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = pin.color;
+        ctx.fill();
+        ctx.strokeStyle = '#101018';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+    }
     const p = this.game.player.group.position;
     const px = ((p.x + size / 2) / size) * S;
     const py = ((p.z + size / 2) / size) * S; // nord (-z) en haut

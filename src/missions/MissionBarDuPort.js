@@ -344,16 +344,16 @@ export class MissionBarDuPort {
     this.updateUi();
   }
 
-  // --- UI dédiée (#mission1 dans index.html) ---
+  // --- UI dédiée (#mission dans index.html, bandeau partagé des missions) ---
 
   ui() {
     if (!this.el) {
-      this.el = document.getElementById('mission1');
-      this.obj = document.getElementById('mission1-obj');
-      this.follow = document.getElementById('mission1-follow');
-      this.dist = document.getElementById('mission1-dist');
-      this.fill = document.getElementById('mission1-fill');
-      this.warn = document.getElementById('mission1-warn');
+      this.el = document.getElementById('mission');
+      this.obj = document.getElementById('mission-obj');
+      this.follow = document.getElementById('mission-follow');
+      this.dist = document.getElementById('mission-dist');
+      this.fill = document.getElementById('mission-fill');
+      this.warn = document.getElementById('mission-warn');
     }
     return this.el;
   }
@@ -393,6 +393,8 @@ export class MissionBarDuPort {
         el.classList.add('on');
         if (this.obj) this.obj.textContent = '✅ Mission 1 réussie ! +' + this.cfg.reward + ' €';
         if (this.follow) this.follow.style.display = 'none';
+      } else if (this.next && this.next.wantsBanner()) {
+        this.next.updateUi(); // la mission suivante prend le bandeau (chaîne)
       } else {
         el.classList.remove('on');
       }
@@ -415,8 +417,10 @@ export class MissionBarDuPort {
     } else if (this.state === 'follow') {
       this.game.notice = 'Fernand : "Continue de le suivre, sans te faire repérer !" 🕵️';
       this.game.noticeTimer = 5;
+    } else if (this.next && this.next.canStart()) {
+      this.next.start(); // mission 1 terminée : Fernand lance la suite (mission 2)
     } else {
-      this.game.notice = 'Fernand : "Beau boulot, môme ! On remet ça bientôt." 🍺';
+      this.game.notice = 'Fernand : "Beau boulot, môme !" 🍺';
       this.game.noticeTimer = 5;
     }
     return true;
