@@ -634,6 +634,33 @@ export const CONFIG = {
     },
   },
 
+  tower: {                  // tour de la Marine — point culminant de l'île (~64 m, près du sommet)
+    x: -137.3, z: 458.7,    // centroïde de l'empreinte OSM de la tour (petit bâtiment rond de 4,4 m)
+    yaw: -0.79,             // porte (+z local) tournée vers le sud-ouest, côté sentier qui monte au sommet
+    r: 2.5,                 // rayon du fût à la base (m) — empreinte OSM ~4,4 m
+    taper: 0.95,            // rayon au sommet = r * taper (léger fruit du mur, comme sur les photos)
+    shaftH: 9.0,            // hauteur du fût au-dessus du socle (m) — tour d'environ 10,5 m avec la couronne
+    baseRise: 0.55,         // dessus du socle en pierre au-dessus du sol (m)
+    socle: { rTop: 2.95, rBottom: 3.55 },          // talus de pierre qui rattrape la pente du sommet
+    cornice: { h: 0.26, out: 0.24 },               // anneau de pierre en saillie sous les créneaux
+    parapet: { sillH: 0.3, merlons: 10, merlonH: 0.86, merlonW: 0.82, merlonT: 0.34 }, // couronne crénelée
+    door: { w: 1.15, h: 2.05, frame: 0.24 },       // porte en bois sous encadrement de pierre
+    window: { w: 0.5, h: 0.7, y: 5.3, angle: 1.9 }, // petite fenêtre côté mer (secteur sud-est)
+    steps: { count: 4, w: 2.0, rise: 0.3, run: 0.45 }, // marches devant la porte (pente du sommet)
+    collision: { segments: 8, radius: 2.7, thickness: 1.9, length: 2.5 }, // octogone de colliders autour du socle
+    rocks: [[0.9, 4.1, 0.9], [1.6, 3.9, 0.6], [2.6, 4.3, 1.1], [3.5, 4.0, 0.7], [5.1, 4.2, 0.8]], // rochers au pied [angle, rayon, taille]
+    colors: {
+      mur: 0xe6d8be,          // crépi crème de la tour (photos)
+      pierre: 0xd2c7b1,       // encadrement, corniche, marches, chaperons
+      pierreSombre: 0xbcb19b, // socle en talus, patiné
+      bois: 0x5a3e2b,         // vantail de la porte
+      fer: 0x35353c,          // pentures / poignée
+      verre: 0x2b3038,        // fenêtre (intérieur sombre)
+      sol: 0x8a8272,          // dallage de la terrasse sommitale
+      rocher: 0x9a938a,       // rochers au pied de la tour
+    },
+  },
+
   tennis: {                  // terrains du Racket Club Île-des-Embiez (OSM sport=tennis)
     surround: 0x6fae5e,      // pourtour de la dalle, hors court (vert clair)
     court: 0x1d5c33,         // surface du court lui-même (vert foncé)

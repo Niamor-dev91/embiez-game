@@ -27,7 +27,8 @@ export class Buildings {
   createBuildings() {
     const p = CONFIG.props;
     const list = osmData.buildings.filter((b) => this.terrain.heightAt(b.cx, b.cz) >= 0.2
-      && Math.hypot(b.cx - CONFIG.chapel.x, b.cz - CONFIG.chapel.z) > 9); // la chapelle Sainte-Cécile est modélisée à part (Chapel.js)
+      && Math.hypot(b.cx - CONFIG.chapel.x, b.cz - CONFIG.chapel.z) > 9   // chapelle Sainte-Cécile modélisée à part (Chapel.js)
+      && Math.hypot(b.cx - CONFIG.tower.x, b.cz - CONFIG.tower.z) > 14); // tour de la Marine modélisée à part (Tower.js)
     const n = list.length;
     if (n === 0) return;
 

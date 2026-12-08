@@ -255,6 +255,16 @@ export class Vegetation {
         .map(([lx, lz]) => [c.x + lx * Math.cos(c.yaw) + lz * Math.sin(c.yaw), c.z - lx * Math.sin(c.yaw) + lz * Math.cos(c.yaw)]);
       markPoly(pts, true); // la chapelle bloque aussi les vignes
     }
+    // tour de la Marine (posée en dur, hors données OSM bâtiments) : disque dégagé
+    {
+      const t = CONFIG.tower;
+      const pts = [];
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        pts.push([t.x + Math.sin(a) * (t.socle.rBottom + 2.5), t.z + Math.cos(a) * (t.socle.rBottom + 2.5)]);
+      }
+      markPoly(pts, true); // aucun arbre sur la tour
+    }
     this.gridHalf = half;
   }
 

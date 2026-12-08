@@ -7,6 +7,7 @@ import { Roads } from './world/Roads.js';
 import { Ground } from './world/Ground.js';
 import { Buildings } from './world/Buildings.js';
 import { Chapel } from './world/Chapel.js';
+import { Tower } from './world/Tower.js';
 import { Vegetation } from './world/Vegetation.js';
 import { TennisCourts } from './world/TennisCourts.js';
 import { Shop } from './world/Shop.js';
@@ -204,6 +205,7 @@ export class Game {
     this.ground = new Ground(this.terrain, this.roads);
     this.buildings = new Buildings(this.scene, this.terrain);
     this.chapel = new Chapel(this.scene, this.terrain, this.ground); // chapelle Sainte-Cécile (remplace le bâtiment OSM)
+    this.tower = new Tower(this.scene, this.terrain); // tour de la Marine, au sommet (remplace le bâtiment OSM)
     this.vegetation = new Vegetation(this.scene, this.terrain);
     this.tennis = new TennisCourts(this.scene, this.terrain); // terrains du Racket Club
     // Aplanir le sol autour de chaque plateau de tennis : plus d’herbe ni de sable qui dépassent sous la dalle
@@ -220,7 +222,7 @@ export class Game {
     // Pickups : boîtes de munitions + bouteilles de pastis sur la map
     this.pickups = new Pickups(this.scene, this.ground);
     // Colliders solides : bâtiments + troncs des pins
-    const colliders = [...this.buildings.colliders, ...this.vegetation.colliders, ...this.tennis.colliders, ...this.chapel.colliders]; // chapelle + grillages des courts
+    const colliders = [...this.buildings.colliders, ...this.vegetation.colliders, ...this.tennis.colliders, ...this.chapel.colliders, ...this.tower.colliders]; // chapelle + tour + grillages des courts
     this.colliders = colliders; // réutilisé au restart (recréation des PNJ)
 
     // Boutique du port : la plus grande maison près du spawn devient la
