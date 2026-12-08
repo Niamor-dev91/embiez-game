@@ -10,6 +10,7 @@ import { Chapel } from './world/Chapel.js';
 import { Vegetation } from './world/Vegetation.js';
 import { TennisCourts } from './world/TennisCourts.js';
 import { Shop } from './world/Shop.js';
+import { BuyableHouse } from './world/BuyableHouse.js';
 import { Player } from './player/Player.js';
 import { PlayerCamera } from './player/PlayerCamera.js';
 import { Revolver, buildRacketViewModel } from './player/Revolver.js';
@@ -215,7 +216,9 @@ export class Game {
     // boutique (porte + vendeur) — cf. src/world/Shop.js
     const shop = new Shop(this);
     this.shop = shop.valid ? shop : null;
-    this.setupHouse(); // maison achetable (icône verte) + PNJ voisin près du spawn
+    // Maison achetable (icône verte) + PNJ voisin près du spawn
+    const house = new BuyableHouse(this);
+    this.house = house.valid ? house : null;
     // Mission 1 "Le bar du port" : Fernand au bar + hangar + trajet du docker
     this.mission1 = new MissionBarDuPort(this);
     // 2-3 chevaux qui se baladent dans un champ au milieu de l'île (circuit en 8)
@@ -551,11 +554,7 @@ export class Game {
     if (this.mission1) this.mission1.reset(); // mission 1 : Fernand re-disponible
     this.missionHeliCtl.reset(); // nouveau client île + mission réarmée
     // Maison reverrouillée (porte fermée) après un restart
-    if (this.house) {
-      this.house.owned = false;
-      if (this.colliders.indexOf(this.house.doorLock) < 0) this.colliders.push(this.house.doorLock);
-      attachSpatialIndex(this.colliders); // index spatial reconstruit après relock
-    }
+    if (this.house) this.house.relock();
     this.timeOfDay = 0.3; // retour au matin
     this.notice = '';
     this.noticeTimer = 0;
@@ -734,143 +733,9 @@ export class Game {
     }
   }
 
-  // --- Maison achetable près du spawn ---
-  // Petite maison (hors boutique) avec une icône "maison verte" devant :
-  // E près de l'icône = acheter (10 000 €) -> la porte s'ouvre, on peut rentrer.
-  // Un PNJ voisin immobile (E pour parler) donne un indice sur l'hélicoptère.
-  setupHouse() {
-    const h = CONFIG.house;
-    const sp = CONFIG.player.spawn;
-    const shopIdx = this.shop ? this.shop.idx : -1;
-    const idx = this.buildings.smallNear(sp.x, sp.z, h.minDistance, h.maxDistance, shopIdx, h.maxArea);
-    if (idx < 0) { this.house = null; console.log('[House] aucune petite maison près du spawn'); return; }
-    const house = this.buildings.colliders[idx];
-    const w = house.w, d = house.d;
-    const cosY = Math.cos(house.yaw), sinY = Math.sin(house.yaw);
-    const toWorld = (lx, lz) => ({
-      x: house.cx + lx * cosY + lz * sinY,
-      z: house.cz - lx * sinY + lz * cosY,
-    });
-    // Façade de la porte = la plus proche du spawn (comme la boutique)
-    const facades = [
-      { n: [0, 1], len: w, axis: 'x' },
-      { n: [0, -1], len: w, axis: 'x' },
-      { n: [1, 0], len: d, axis: 'z' },
-      { n: [-1, 0], len: d, axis: 'z' },
-    ];
-    let doorFace = facades[0], bd = Infinity;
-    for (const f of facades) {
-      const mid = f.axis === 'x' ? toWorld(0, f.n[1] * d / 2) : toWorld(f.n[0] * w / 2, 0);
-      const dist = Math.hypot(mid.x - sp.x, mid.z - sp.z);
-      if (dist < bd) { bd = dist; doorFace = f; }
-    }
-    // Trou dans le mur (comme la boutique), mais PORTE VERROUILLÉE tant que la
-    // maison n'est pas achetée : un collider "porte" bouche le trou
-    const colliders = this.colliders;
-    colliders.splice(colliders.indexOf(house), 1);
-    const t = h.wallThickness, dw = h.doorWidth, off = h.doorOffset;
-    const bOSM = this.buildings.list[idx];
-    const wallTopY = this.ground.heightAt(house.cx, house.cz) + (bOSM.height || 6);
-    for (const f of facades) {
-      const push = (lx, lz, alongLen) => {
-        const p = toWorld(lx, lz);
-        colliders.push(f.axis === 'x'
-          ? { cx: p.x, cz: p.z, w: alongLen, d: t, yaw: house.yaw, maxY: wallTopY }
-          : { cx: p.x, cz: p.z, w: t, d: alongLen, yaw: house.yaw, maxY: wallTopY });
-      };
-      if (f === doorFace) {
-        const segL = f.len / 2 + off - dw / 2;
-        const segR = f.len / 2 - off - dw / 2;
-        if (segL > 0.01) {
-          const cL = (-f.len / 2 + off - dw / 2) / 2;
-          if (f.axis === 'x') push(cL, f.n[1] * d / 2, segL); else push(f.n[0] * w / 2, cL, segL);
-        }
-        if (segR > 0.01) {
-          const cR = (off + dw / 2 + f.len / 2) / 2;
-          if (f.axis === 'x') push(cR, f.n[1] * d / 2, segR); else push(f.n[0] * w / 2, cR, segR);
-        }
-      } else if (f.axis === 'x') push(0, f.n[1] * d / 2, f.len);
-      else push(f.n[0] * w / 2, 0, f.len);
-    }
-    // Collider "porte fermée" dans le trou (retiré à l'achat -> on peut rentrer)
-    const dl = doorFace.axis === 'x' ? [off, doorFace.n[1] * d / 2] : [doorFace.n[0] * w / 2, off];
-    const dpw = toWorld(dl[0], dl[1]);
-    const doorLock = { cx: dpw.x, cz: dpw.z, w: dw, d: t, yaw: house.yaw, maxY: wallTopY };
-    if (doorFace.axis === 'z') { doorLock.w = t; doorLock.d = dw; }
-    colliders.push(doorLock);
-    // Porte visuelle (fermée) dans le trou
-    const door = new THREE.Mesh(
-      new THREE.BoxGeometry(dw, h.doorHeight, 0.12),
-      new THREE.MeshLambertMaterial({ color: h.doorColor })
-    );
-    door.position.set(dpw.x, this.ground.heightAt(dpw.x, dpw.z) + h.doorHeight / 2, dpw.z);
-    door.rotation.y = house.yaw + (doorFace.axis === 'z' ? Math.PI / 2 : 0);
-    addOutline(door, 1.06, CONFIG.props.outlineColor);
-    this.scene.add(door);
-    // Icône "maison verte" devant la façade (poteau + mini maison verte)
-    const icon = new THREE.Group();
-    const matIcon = new THREE.MeshLambertMaterial({ color: h.iconColor });
-    const matPole = new THREE.MeshLambertMaterial({ color: 0x8a8a8a });
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, h.iconHeight, 6), matPole);
-    pole.position.y = h.iconHeight / 2;
-    const iBody = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.4, 0.45), matIcon);
-    iBody.position.y = h.iconHeight + 0.2;
-    const iRoof = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.32, 4), matIcon);
-    iRoof.position.y = h.iconHeight + 0.56;
-    iRoof.rotation.y = Math.PI / 4;
-    icon.add(pole, iBody, iRoof);
-    const out = doorFace.axis === 'x'
-      ? toWorld(dl[0], dl[1] + doorFace.n[1] * 1.6)
-      : toWorld(dl[0] + doorFace.n[0] * 1.6, dl[1]);
-    icon.position.set(out.x, this.ground.heightAt(out.x, out.z), out.z);
-    addOutline(icon, 1.08, CONFIG.props.outlineColor);
-    this.scene.add(icon);
-    // Plafond beige à l'intérieur (comme la boutique)
-    const ceil = new THREE.Mesh(
-      new THREE.BoxGeometry(w - 0.4, 0.12, d - 0.4),
-      new THREE.MeshLambertMaterial({ color: h.ceilColor })
-    );
-    ceil.position.set(house.cx, wallTopY - 0.06, house.cz);
-    ceil.rotation.y = house.yaw;
-    this.scene.add(ceil);
-    // PNJ voisin immobile, à npcDistance de la maison, côté spawn
-    const nd = Math.hypot(sp.x - house.cx, sp.z - house.cz) || 1;
-    const nx = house.cx + (sp.x - house.cx) / nd * h.npcDistance;
-    const nz = house.cz + (sp.z - house.cz) / nd * h.npcDistance;
-    const neighbor = new Npc(this.scene, this.ground, this.colliders, null, 781, false);
-    neighbor.group.position.set(nx, this.ground.heightAt(nx, nz), nz);
-    neighbor.state = 'wait';
-    neighbor.sound = this.sound;
-    this.house = { idx, house, doorFace, doorLock, door, icon, neighbor, owned: false };
-    console.log('[House] maison achetable à (' + house.cx.toFixed(0) + ', ' + house.cz.toFixed(0) + ') | '
-      + Math.hypot(house.cx - sp.x, house.cz - sp.z).toFixed(0) + ' m du spawn | prix ' + h.price + ' €');
-  }
-
-  // Achat de la maison (E près de l'icône) : la porte s'ouvre (collider retiré)
-  buyHouse() {
-    const h = CONFIG.house;
-    const hs = this.house;
-    if (!hs) return;
-    if (hs.owned) {
-      this.notice = 'Maison déjà à toi ! 🏠';
-      this.noticeTimer = 3;
-      return;
-    }
-    if (this.player.money < h.price) {
-      this.notice = 'Pas assez d\'€ ! Maison : ' + h.price + ' € (tu as ' + this.player.money + ' €)';
-      this.noticeTimer = 4;
-      return;
-    }
-    this.player.money -= h.price;
-    hs.owned = true;
-    const i = this.colliders.indexOf(hs.doorLock);
-    if (i >= 0) this.colliders.splice(i, 1); // la porte s'ouvre : on peut rentrer
-    attachSpatialIndex(this.colliders); // l'index spatial est reconstruit
-    hs.door.rotation.y += 1.2; // la porte visuelle s'ouvre
-    this.notice = 'Maison achetée ! 🏠 ' + h.price + ' € — tu peux y entrer.';
-    this.noticeTimer = 5;
-  }
-
+  // --- Maison achetable (cf. src/world/BuyableHouse.js) : délégués ---
+  buyHouse() { if (this.house) this.house.buy(); }
+  playerInOwnedHouse() { return this.house ? this.house.playerInside() : false; }
 
   // --- Téléportation de test (console F12 : __game.tp(x, z) / __game.tpHeli()) ---
   tp(x, z) {
