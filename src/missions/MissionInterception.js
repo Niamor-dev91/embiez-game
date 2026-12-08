@@ -9,9 +9,9 @@ import { addOutline } from '../utils/Outline.js';
 // Mission 4 "Interception en mer" : après la mission 3, Fernand apprend qu'un
 // bateau de contrebande charge au large de la côte sud avant de livrer sa
 // cargaison en haute mer. Le joueur doit prendre un bateau (le jetski est le
-// plus rapide, et seul véhicule d'où l'on peut tirer), l'intercepter et le
-// COULER (éperonnage, balles/roquettes en drive-by) avant qu'il n'ait fini de
-// longer la côte et ne s'échappe au large. Succès : +mission4.reward €.
+// plus rapide, et le seul en vue FPS d'où l'on peut tirer), l'intercepter et le
+// COULER (éperonnage en fonçant, balles/roquettes en drive-by) avant qu'il
+// n'ait fini de longer la côte et ne s'échappe au large. Succès : +reward €.
 // Échec : le bateau s'échappe -> retour chez Fernand pour réessayer.
 //
 // - Le bateau de contrebande est un Boat piloté PAR LA MISSION (pas dans
@@ -148,6 +148,7 @@ export class MissionInterception {
       x: this.anchor.x, z: this.anchor.z, yaw: 0, type: cfg.boatType, lisere: cfg.boatLisere,
     });
     this.boat.noBoard = true; // cible de mission : pas d'embarquement
+    this.boat.hp = cfg.boatHp; // plus de PV qu'un véhicule normal (24 : il encaisse)
     const t = this.path[0];
     this.boat.group.rotation.y = Math.atan2(t.x - this.anchor.x, t.z - this.anchor.z);
     this.marker = goldDiamond(0.38, cfg.markerColor);
@@ -181,13 +182,15 @@ export class MissionInterception {
     b.pos.y = b.floatY;
   }
 
-  // Éperonnage : le bateau piloté par le joueur frappe le contrebande
+  // Éperonnage : le bateau piloté par le joueur frappe le contrebande. Les
+  // dégâts ne comptent que sur un VRAI impact (vitesse du chasseur > ramMinSpeed) :
+  // rester collé à le gratter ne vide plus ses PV.
   ramCheck() {
     const g = this.game, b = this.boat, v = g.vehicle;
     if (!v || v === b || v.floatY === undefined) return; // il faut piloter un bateau
     const vr = v.radius || 3;
     if (Math.hypot(v.pos.x - b.pos.x, v.pos.z - b.pos.z) < vr + b.radius) {
-      if (b.hitCooldown <= 0 && v.hitCooldown <= 0) {
+      if (b.hitCooldown <= 0 && v.hitCooldown <= 0 && Math.abs(v.speed) > this.cfg.ramMinSpeed) {
         damageVehicle(b, this.cfg.ramDamage, g); // éperon : -ramDamage PV au contrebande
         damageVehicle(v, 1, g);                  // le bateau du joueur encaisse aussi
         b.hitCooldown = v.hitCooldown = CONFIG.vehicle.collisionHitCooldown;

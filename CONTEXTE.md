@@ -37,7 +37,8 @@ src/animals/          Horse (chevaux en champ + findField), Birds (goélands/pig
 src/player/           Player, PlayerCamera (FPS + 3e pers véhicule), Revolver + Bazooka
                       (view models), Rockets (tir roquettes + explosions)
 src/vehicles/         Car (pick-up), Boat (voilier/moteur/jetski), Helicopter (civil),
-                      PoliceHelicopter, TrafficCar, TourTrain, VehicleHealth (PV/fumée/feu)
+                      PoliceHelicopter, TrafficCar, TourTrain, VehicleHealth (PV/fumée/feu),
+                      VehicleCollisions (séparation générique véhicules/wagons, sans dégâts)
 src/npc/              Npc (civils + policiers), GltfModels (personnages GLB)
 src/missions/         MissionBarDuPort (mission 1 : filature du docker), MissionCaisse
                       (mission 2 : caisses de la côte sud + contrebandiers), MissionPoursuite (mission 3 : course-poursuite du camion), MissionLivraison
@@ -67,9 +68,9 @@ public/music/         musique de fond + CREDITS.txt (servie telle quelle par Vit
   joueur agresse un PNJ ; **2 voitures de trafic** ; collisions voiture/PNJ
 - **Voiturette pick-up XIII** (20 m/s, portes vitrées, FPV conducteur à 2,5 m avec volant
   qui tourne, caméra qui revient sur l'axe de la voiture, phares la nuit, panne après 3 s
-  dans l'eau) ; **3 bateaux** au port (voilier 10 / moteur 15 / jetski 24 m/s, joueur visible assis
-  sur le jetski, drive-by possible UNIQUEMENT sur le jetski : arme en main + tir clic/F, arme
-  changée avec E maintenu + molette) : voilier redessiné (coque loftée, pont teck texturé, antifouling bleu
+  dans l'eau) ; **3 bateaux** au port (voilier 10 / moteur 15 / jetski 24 m/s ; jetski en VUE FPS :
+  caméra aux yeux sur la selle, view model visible, drive-by possible UNIQUEMENT sur le jetski
+  (tir clic/F, arme changée avec E maintenu + molette) : voilier redessiné (coque loftée, pont teck texturé, antifouling bleu
   nuit, mât alu + haubans), moteur cabine vitrée + 2 hors-bord, jetski rouge profilé
 - **Hélicoptère civil pilotable** posé en colline (Shift/Space = monter/descendre, plafond
   150 m) ; s'il est quitté en l'air il **tombe au sol** ; **hélicoptère de police** (15 PV,
@@ -92,12 +93,12 @@ public/music/         musique de fond + CREDITS.txt (servie telle quelle par Vit
   mini-carte camion/jetée) ; le détruire (balles/roquettes/tampons) avant qu'il n'arrive ;
   succès = +1000 €, échec = retour chez Fernand
 - **Mission 4 "Interception en mer"** (après la mission 3) : un bateau de contrebande (coque
-  sombre, liseré noir) charge au large de la côte sud puis appareille quand on approche (ou après
-  150 s) et longe la côte avant de mettre le cap au large ; le couler (éperonnage -2 PV, balles/
-  roquettes en drive-by depuis le jetski) avant la fin de la route ; succès = +1500 €, échec =
-  retour chez Fernand. Cheats (annulent les missions précédentes) : "filature" (valide la 1),
-  "caisses" (valide les 1+2), "poursuite" (valide les 1 à 3) — tapés au clavier ou
-  filature()/caisses()/poursuite() en console
+  sombre, liseré noir, 30 PV) charge au large de la côte sud puis appareille quand on approche (ou
+  après 150 s) et longe la côte avant de mettre le cap au large ; le couler (éperonnage -2 PV
+  seulement en fonçant, balles/roquettes en drive-by depuis le jetski en FPS) avant la fin de la
+  route ; succès = +1500 €, échec = retour chez Fernand. Cheats (annulent les missions précédentes) :
+  "filature" (valide la 1), "caisses" (valide les 1+2), "poursuite" (valide les 1 à 3) — tapés au
+  clavier ou filature()/caisses()/poursuite() en console
 - **Mission "Livraison de pastis"** : entrer dans la voiture lance un chrono de 90 s pour
   rejoindre un PNJ client à 200-500 m sur la même île (cylindre doré) ; succès = +100 €
 - **Boutique** (grande maison au toit JAUNE PASTIS, porte dans le mur, plafond beige) :
