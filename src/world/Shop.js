@@ -6,10 +6,31 @@ import { addOutline } from '../utils/Outline.js';
 
 // Boutique du port : la plus grande maison près du spawn reçoit une porte
 // (trou dans le mur : 4 colliders de murs au lieu de la boîte pleine), un
-// plafond intérieur et un PNJ vendeur. Ventes : gilet pare-balles (E),
-// bazooka (B) et roquettes (T) près du vendeur, fiche d'achat tactile.
-// Si pas assez d'€, le vendeur oriente vers la mission pastis (direction du
-// client en 8 points cardinaux).
+// plafond intérieur, un sol aplani + parquet, un comptoir, des articles
+// exposés au mur du fond (gilet pare-balles, bazooka) et un PNJ vendeur au
+// fond, face à l'entrée. Ventes : gilet pare-balles (E), bazooka (B) et
+// roquettes (T) près du vendeur, fiche d'achat tactile. Si pas assez d'€,
+// le vendeur renvoie vers les missions de Fernand (au bar du port).
+
+// Texture de parquet (lattes + joints) générée en canvas
+function parquetTexture(s) {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 256;
+  const ctx = cv.getContext('2d');
+  const hex = (n) => '#' + n.toString(16).padStart(6, '0');
+  ctx.fillStyle = hex(s.parquetBase);
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 8; i++) {
+    if (i % 2) { ctx.fillStyle = 'rgba(255,255,255,0.10)'; ctx.fillRect(i * 32, 0, 32, 256); } // latte éclaircie
+    ctx.fillStyle = hex(s.parquetJoint);
+    ctx.fillRect(i * 32, 0, 2, 256); // joint entre les lattes
+    ctx.fillRect(i * 32, (i * 67) % 256, 32, 2); // joint de bout décalé par latte
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 export class Shop {
   constructor(game) {
@@ -105,7 +126,7 @@ export class Shop {
     game.scene.add(door);
 
     // Intérieur de la boutique : plafond beige sous le toit (au-dessus du
-    // joueur, pour ne pas voir le toit jaune de dessous). Sol = terrain tel quel.
+    // joueur, pour ne pas voir le toit jaune de dessous).
     const ceil = new THREE.Mesh(
       new THREE.BoxGeometry(w - 0.4, 0.12, d - 0.4),
       new THREE.MeshLambertMaterial({ color: s.interiorCeilColor })
@@ -114,17 +135,127 @@ export class Shop {
     ceil.rotation.y = house.yaw;
     game.scene.add(ceil);
 
-    // PNJ vendeur à l'intérieur (immobile, look vert)
+    // --- Sol intérieur : terrain aplani au niveau du BAS DE LA PORTE + parquet ---
+    // La maison est sur une pente : le centre est plus haut que l'entrée. On
+    // aplatit TOUT le rectangle (marge +20 m, comme la chapelle : la grille fait
+    // 10 m, un rect exact ne couvrirait que ~4x2 cellules) au niveau du seuil,
+    // sinon le parquet passe au-dessus de la porte. Les murs descendent déjà
+    // jusqu'au coin le plus bas (Buildings) : aucun jour sous eux.
+    const floorY = game.ground.heightAt(dp.x, dp.z); // seuil de la porte
+    game.terrain.flattenRect(house.cx, house.cz, w + 20, d + 20, house.yaw, floorY);
+    const tex = parquetTexture(s);
+    tex.repeat.set(w / 3, d / 3); // une tuile ~3 m (8 lattes de ~37 cm)
+    const parquet = new THREE.Mesh(
+      new THREE.BoxGeometry(w - 0.5, 0.08, d - 0.5),
+      new THREE.MeshLambertMaterial({ map: tex })
+    );
+    parquet.position.set(house.cx, floorY + 0.06, house.cz); // dessus à floorY + 0.10
+    parquet.rotation.y = house.yaw;
+    game.scene.add(parquet);
+
+    // --- Vendeur : au FOND de la maison, contre le mur, face à la porte ---
+    const n = doorFace.n;
+    const keeperYaw = house.yaw
+      + (n[0] ? (n[0] > 0 ? Math.PI / 2 : -Math.PI / 2) : (n[1] > 0 ? 0 : Math.PI));
+    const bx = -n[0] * (w / 2 - s.keeperBackOffset);
+    const bz = -n[1] * (d / 2 - s.keeperBackOffset);
+    const bp = toWorld(bx, bz);
     const keeper = new Npc(game.scene, game.ground, colliders, null, 555, false, s.keeperColors);
-    keeper.group.position.set(house.cx, game.ground.heightAt(house.cx, house.cz), house.cz);
+    keeper.group.position.set(bp.x, floorY + 0.1, bp.z); // sur le parquet
     keeper.state = 'wait';
+    keeper.group.rotation.y = keeperYaw; // face à l'entrée
+
+    // --- Comptoir devant le vendeur (collider : on ne le traverse pas) ---
+    const cLen = Math.min(s.counterMaxLen, (doorFace.axis === 'x' ? w : d) - 3);
+    const cp = toWorld(bx + n[0] * s.counterOffset, bz + n[1] * s.counterOffset);
+    const comptoir = new THREE.Group();
+    const corps = new THREE.Mesh(
+      new THREE.BoxGeometry(doorFace.axis === 'x' ? cLen : 0.7, 1.0, doorFace.axis === 'x' ? 0.7 : cLen),
+      new THREE.MeshLambertMaterial({ color: s.counterColor })
+    );
+    corps.position.y = 0.5;
+    const plateau = new THREE.Mesh(
+      new THREE.BoxGeometry(doorFace.axis === 'x' ? cLen + 0.25 : 0.95, 0.07, doorFace.axis === 'x' ? 0.95 : cLen + 0.25),
+      new THREE.MeshLambertMaterial({ color: s.counterTopColor })
+    );
+    plateau.position.y = 1.05;
+    comptoir.add(corps, plateau);
+    addOutline(comptoir, 1.05, CONFIG.props.outlineColor);
+    comptoir.position.set(cp.x, floorY + 0.1, cp.z);
+    comptoir.rotation.y = house.yaw;
+    game.scene.add(comptoir);
+    colliders.push({ cx: cp.x, cz: cp.z, w: doorFace.axis === 'x' ? cLen : 0.7, d: doorFace.axis === 'x' ? 0.7 : cLen, yaw: house.yaw, maxY: floorY + 1.1 });
+
+    // --- Cloisons latérales : du comptoir au mur du fond, des deux côtés ---
+    // Elles ferment la zone vendeur : le joueur ne peut plus l'atteindre, il
+    // reste de l'autre côté du comptoir pour lui parler.
+    const perp = [n[1], -n[0]]; // axe le long du mur du fond
+    const bLen = s.counterOffset - s.wallThickness / 2 - 0.35 + 0.25; // du mur au coeur du comptoir (+recouvrement)
+    const bCenter = [bx + n[0] * (s.counterOffset - bLen / 2 - 0.1), bz + n[1] * (s.counterOffset - bLen / 2 - 0.1)];
+    for (const side of [-1, 1]) {
+      const bl = [bCenter[0] + perp[0] * side * (cLen / 2 + 0.06), bCenter[1] + perp[1] * side * (cLen / 2 + 0.06)];
+      const bw = toWorld(bl[0], bl[1]);
+      const cloison = new THREE.Mesh(
+        new THREE.BoxGeometry(n[0] ? bLen : 0.12, s.barrierHeight, n[1] ? bLen : 0.12),
+        new THREE.MeshLambertMaterial({ color: s.counterColor })
+      );
+      cloison.position.set(bw.x, floorY + 0.1 + s.barrierHeight / 2, bw.z);
+      cloison.rotation.y = house.yaw;
+      addOutline(cloison, 1.05, CONFIG.props.outlineColor);
+      game.scene.add(cloison);
+      colliders.push({
+        cx: bw.x, cz: bw.z,
+        w: n[0] ? bLen : 0.12, d: n[1] ? bLen : 0.12,
+        yaw: house.yaw, maxY: floorY + 0.1 + s.barrierHeight,
+      });
+    }
+
+    // --- Articles exposés au mur du fond : gilet pare-balles + bazooka ---
+    const items = new THREE.Group(); // repère : +z = vers la salle (face au comptoir)
+    items.rotation.y = keeperYaw;
+    items.position.set(bp.x, floorY + 0.1, bp.z);
+    const wood = new THREE.MeshLambertMaterial({ color: s.counterColor });
+    const zMur = -s.keeperBackOffset + 0.22; // juste devant la face intérieure du mur
+    // étagère + gilet (à gauche)
+    const etagV = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.05, 0.3), wood);
+    etagV.position.set(-1.6, 1.25, zMur);
+    const gilet = new THREE.Mesh(
+      new THREE.BoxGeometry(0.56, 0.7, 0.16),
+      new THREE.MeshLambertMaterial({ color: s.vestColor })
+    );
+    gilet.position.set(-1.6, 1.68, zMur);
+    const plq = new THREE.Mesh(
+      new THREE.BoxGeometry(0.4, 0.42, 0.05),
+      new THREE.MeshLambertMaterial({ color: s.vestPlateColor })
+    );
+    plq.position.set(-1.6, 1.62, zMur + 0.09);
+    // étagère + bazooka DRESSÉ à la verticale (à droite) + roquette couchée à côté
+    const etagB = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.05, 0.3), wood);
+    etagB.position.set(1.5, 1.42, zMur);
+    const tube = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.07, 0.07, 1.15, 10),
+      new THREE.MeshLambertMaterial({ color: s.bazookaWallColor })
+    );
+    tube.position.set(1.5, 1.45 + 0.575, zMur + 0.02); // dressé sur l'étagère (axe vertical)
+    const ogive = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.18, 10), new THREE.MeshLambertMaterial({ color: 0x1a1a1a }));
+    ogive.position.set(1.5, 1.45 + 1.15 + 0.09, zMur + 0.02); // pointe en haut, au bout du tube
+    const rk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.045, 0.045, 0.55, 8),
+      new THREE.MeshLambertMaterial({ color: 0x8a8a92 })
+    );
+    rk.rotation.z = Math.PI / 2; // couchée sur l'étagère, à côté du tube
+    rk.position.set(1.5 - 0.45, 1.45 + 0.045, zMur + 0.02);
+    items.add(etagV, gilet, plq, etagB, tube, ogive, rk);
+    game.scene.add(items);
+
     this.house = house;
     this.door = door;
     this.keeper = keeper;
     this.idx = idx;
     console.log('[Shop] boutique : maison ' + w.toFixed(1) + 'x' + d.toFixed(1) + ' m à '
       + Math.hypot(house.cx - sp.x, house.cz - sp.z).toFixed(0) + ' m du spawn, '
-      + walls.length + ' murs + porte, vendeur posé');
+      + walls.length + ' murs + porte, sol aplani + parquet, comptoir, articles au mur, '
+      + 'vendeur au fond face à la porte');
   }
 
   // Achat au vendeur (E à moins de shop.interactDistance) : gilet pare-balles
@@ -137,10 +268,7 @@ export class Shop {
       return;
     }
     if (game.player.money < s.price) {
-      // Le vendeur oriente le joueur vers la mission pastis : direction de la
-      // dame (client) par rapport au spawn, en 8 points cardinaux.
-      const dir = game.missionLivraison.clientDirectionHint();
-      game.notice = 'Pas assez d\'€ ! (' + game.player.money + ' € / ' + s.price + ' €) — la dame qui veut le pastis est au ' + dir + ' ! 🍾';
+      game.notice = 'Pas assez d\'€ ! (' + game.player.money + ' € / ' + s.price + ' €) — les missions de Fernand rapportent bien, va le voir au bar ! 🍺';
       game.noticeTimer = 5;
       return;
     }
@@ -219,8 +347,7 @@ export class Shop {
       return;
     }
     if (game.player.money < s.bazookaPrice) {
-      game.notice = 'Pas assez d\'€ pour le bazooka ! (' + game.player.money + ' € / ' + s.bazookaPrice + ' €) — la dame qui veut le pastis est au '
-        + game.missionLivraison.clientDirectionHint() + ' ! 🍾';
+      game.notice = 'Pas assez d\'€ pour le bazooka ! (' + game.player.money + ' € / ' + s.bazookaPrice + ' €) — les missions de Fernand rapportent bien ! 🍺';
       game.noticeTimer = 5;
       return;
     }
@@ -246,8 +373,7 @@ export class Shop {
       return;
     }
     if (game.player.money < s.rocketPrice) {
-      game.notice = 'Pas assez d\'€ pour une roquette ! (' + game.player.money + ' € / ' + s.rocketPrice + ' €) — la dame qui veut le pastis est au '
-        + game.missionLivraison.clientDirectionHint() + ' ! 🍾';
+      game.notice = 'Pas assez d\'€ pour une roquette ! (' + game.player.money + ' € / ' + s.rocketPrice + ' €) — les missions de Fernand rapportent bien ! 🍺';
       game.noticeTimer = 5;
       return;
     }

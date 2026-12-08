@@ -19,7 +19,6 @@ import { Bazooka } from './player/Bazooka.js';
 import { Rockets } from './player/Rockets.js';
 import { Npc, pickRoads, pickPoliceRoads, nearestRoadPoint } from './npc/Npc.js';
 import { loadPnjModels } from './npc/GltfModels.js';
-import { MissionLivraison } from './missions/MissionLivraison.js';
 import { MissionHeli } from './missions/MissionHeli.js';
 import { Car } from './vehicles/Car.js';
 import { TrafficCar, pickTrafficRoads } from './vehicles/TrafficCar.js';
@@ -363,9 +362,7 @@ export class Game {
       + this.ground.heightAt(hill.x, hill.z).toFixed(1) + ' m | dist spawn '
       + Math.hypot(hill.x - s.x, hill.z - s.z).toFixed(0) + ' m');
 
-    // Missions "Livraison de pastis" (voiturette) et hélicoptère (petite île) :
-    // PNJ client + cylindre lumineux + état (cf. src/missions/)
-    this.missionLivraison = new MissionLivraison(this);
+    // Mission "Livraison d'hélicoptère" (petite île) : PNJ client + cylindre lumineux
     this.missionHeliCtl = new MissionHeli(this);
 
     // Hélicoptère de police : inactif au départ, appelé quand le joueur est
@@ -379,12 +376,8 @@ export class Game {
     attachSpatialIndex(this.colliders);
   }
 
-  // États des missions livraison/hélico et client "dame" : portés par les
-  // classes de mission (cf. src/missions/) — getters pour l'existant
-  get mission() { return this.missionLivraison.state; }
+  // État de la mission hélico : porté par la classe de mission (cf. src/missions/)
   get missionHeli() { return this.missionHeliCtl.state; }
-  get client() { return this.missionLivraison.client; }
-  startMission() { this.missionLivraison.start(); }
   startMissionHeli() { this.missionHeliCtl.start(); }
 
   // --- Véhicules (voiturette + bateaux) : entrer / sortir avec E ---
@@ -411,9 +404,8 @@ export class Game {
   // Grille spatiale (cellules de 3 m) pour ne tester que les voisins
   // (200+ PNJ -> O(n) au lieu de O(n²)).
   resolveNpcCollisions() {
-    // tous les PNJ visibles, y compris ceux en attente (client, vendeur, voisin)
+    // tous les PNJ visibles, y compris ceux en attente (client hélico, vendeur, voisin)
     const npcs = [...this.npcs];
-    if (this.client) npcs.push(this.client);
     if (this.shop) npcs.push(this.shop.keeper);
     if (this.house) npcs.push(this.house.neighbor);
     if (this.mission1) {
@@ -494,9 +486,6 @@ export class Game {
     this.vehicle = v;
     // Voiture de trafic piratée : elle devient pilotable par le joueur
     if (v.isTrafficCar) { v.hijacked = true; v.speed = 0; }
-    // Prendre la voiturette déclenche la mission "Livraison de pastis"
-    // (une seule fois par partie : mission.done)
-    if (v === this.car && !this.mission.active && !this.mission.done) this.startMission();
     if (v === this.heliVehicle && !this.missionHeli.active && !this.missionHeli.done) this.startMissionHeli(); // prendre l'hélico lance la mission île
     this.playerCamera.target = v.group;
     // Jetski : on RESTE en FPS (caméra aux yeux, assis sur la selle — le groupe
@@ -589,7 +578,6 @@ export class Game {
     for (const b of this.birds) b.reset(); // oiseaux repositionnés
     for (const p of this.pets) p.reset(); // chats et chiens repositionnés
     this.dolphins.reset(); // le banc de dauphins reviendra bientôt
-    this.missionLivraison.reset(); // nouveau client + mission réarmée
     if (this.mission1) this.mission1.reset(); // mission 1 : Fernand re-disponible
     if (this.mission2) this.mission2.reset(); // mission 2 : caisses re-cachées
     if (this.mission3) this.mission3.reset(); // mission 3 : camion retiré
@@ -771,7 +759,6 @@ export class Game {
     }
     for (const npc of this.npcs) npc.update(delta, this.player);
     this.resolveNpcCollisions(); // les PNJ se repoussent entre eux (grille spatiale)
-    this.client.update(delta, this.player);
     if (this.shop) this.shop.keeper.update(delta, this.player);
     // Recherche limitée dans le temps : au bout de wantedDuration, la police abandonne
     if (this.wanted) {
@@ -993,8 +980,7 @@ export class Game {
         this.sound.jetskiOff();
       }
 
-      // Mission "Livraison de pastis" : timer + succès si la voiture est assez proche du client
-      this.missionLivraison.update(delta); // timer + succès de la livraison voiturette
+      // Mission "Livraison d'hélicoptère" : timer + succès si l'hélico est assez proche du client
       this.missionHeliCtl.update(delta);   // timer + succès de la livraison hélico
       this.mission1.update(delta); // mission 1 : filer le docker (bar du port)
       this.mission2.update(delta); // mission 2 : fouiller la cache de la côte sud

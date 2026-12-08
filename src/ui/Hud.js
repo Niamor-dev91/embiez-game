@@ -143,7 +143,6 @@ export class Hud {
         + '   |   💰 ' + this.game.player.money + ' €   |   ' + ammoTxt + '   |   clic ou F = tirer';
       if (this.game.wanted) txt += '   |   ⚠ RECHERCHÉ ' + Math.ceil(this.game.wantedTimer) + ' s';
       if (this.game.heli.state === 'active') txt += '   |   hélico ' + this.game.heli.hp + '/' + this.game.heli.maxHp + ' PV';
-      if (this.game.mission.active) txt += '   |   🍾 MISSION pastis : ' + Math.ceil(this.game.mission.timeLeft) + ' s';
       if (this.game.missionHeli && this.game.missionHeli.active) txt += '   |   🚁 MISSION pastis (île) : ' + Math.ceil(this.game.missionHeli.timeLeft) + ' s';
       if (this.game.vehicle) {
         const pan = this.game.vehicle === this.game.car && this.game.car.broken

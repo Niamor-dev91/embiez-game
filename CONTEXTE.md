@@ -41,8 +41,8 @@ src/vehicles/         Car (pick-up), Boat (voilier/moteur/jetski), Helicopter (c
                       VehicleCollisions (séparation générique véhicules/wagons, sans dégâts)
 src/npc/              Npc (civils + policiers), GltfModels (personnages GLB)
 src/missions/         MissionBarDuPort (mission 1 : filature du docker), MissionCaisse
-                      (mission 2 : caisses de la côte sud + contrebandiers), MissionPoursuite (mission 3 : course-poursuite du camion), MissionLivraison
-                      (livraison pastis voiturette), MissionHeli (livraison hélico)
+                      (mission 2 : caisses de la côte sud + contrebandiers), MissionPoursuite (mission 3 : course-poursuite du camion),
+                      MissionInterception (mission 4 : interception en mer), MissionHeli (livraison hélico)
 src/minigames/        TennisGame (mini-jeu tennis : PNJ, paire, balles, swings)
 src/ui/               Hud (texte d'état, mini-carte, boussole, overlays)
 src/utils/            Input, TouchControls, Collisions, Combat, Humanoid, Outline,
@@ -99,11 +99,11 @@ public/music/         musique de fond + CREDITS.txt (servie telle quelle par Vit
   route ; succès = +1500 €, échec = retour chez Fernand. Cheats (annulent les missions précédentes) :
   "filature" (valide la 1), "caisses" (valide les 1+2), "poursuite" (valide les 1 à 3) — tapés au
   clavier ou filature()/caisses()/poursuite() en console
-- **Mission "Livraison de pastis"** : entrer dans la voiture lance un chrono de 90 s pour
-  rejoindre un PNJ client à 200-500 m sur la même île (cylindre doré) ; succès = +100 €
 - **Boutique** (grande maison au toit JAUNE PASTIS, porte dans le mur, plafond beige) :
-  PNJ vendeur, E = gilet pare-balles 100 € -> 10 points de bouclier prioritaires sur les PV ;
-  si pas assez d'€, le vendeur indique la direction du client de la mission (8 points cardinaux)
+  intérieur aménagé (sol aplani + parquet, comptoir bloquant, articles exposés au mur du fond :
+  gilet pare-balles + bazooka) ; PNJ vendeur au FOND, face à la porte ;
+  E = gilet pare-balles 100 € -> 10 points de bouclier prioritaires sur les PV ;
+  si pas assez d'€, le vendeur renvoie vers les missions de Fernand
 - **Pickups** : 10 boîtes de munitions (remplies le stock) + 10 bouteilles de pastis (+PV),
   + 1 de chaque près du spawn
 - **Combat** : hitscan, policiers alertés, HUD "RECHERCHÉ", GAME OVER plein écran + R =

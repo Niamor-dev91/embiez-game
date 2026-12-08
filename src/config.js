@@ -315,17 +315,6 @@ export const CONFIG = {
   },
 
   // --- Mission "Livraison de pastis" (déclenchée en prenant la voiturette) ---
-  mission: {
-    duration: 90,          // temps pour livrer le pastis (secondes) : 1 min 30
-    reward: 100,           // euros gagnés si la mission est réussie (player.money)
-    deliverDistance: 10,   // la voiture doit être à moins de ça du client (m)
-    markerColor: 0xffc040, // cylindre lumineux translucide autour du client
-    markerRadius: 10,      // rayon du cylindre (= deliverDistance, visible de loin)
-    markerHeight: 9,       // hauteur du cylindre (m)
-    markerOpacity: 0.3,
-    clientMinDistance: 200, // le client est placé entre 200 et 500 m du spawn...
-    clientMaxDistance: 500, // ...sur la même masse terrestre (pas d'eau entre les deux)
-  },
   missionHeli: {
     duration: 60,          // 1 minute pour livrer le pastis en hélicoptère
     reward: 10000,         // $ gagnés si la mission est réussie (player.money)
@@ -493,12 +482,23 @@ export const CONFIG = {
     doorColor: 0x6a4a2a,   // porte en bois marron, DANS l'axe du mur
     doorOffset: -1.3,      // décalage de la porte le long du mur : 1,30 m vers la DROITE vu de l'extérieur (niveau fenêtre)
     interiorCeilColor: 0xf2e3c2,  // plafond beige à l'intérieur (sous le toit, au-dessus du joueur)
+    parquetBase: 0x9a7040, // sol intérieur : ton bois principal du parquet
+    parquetJoint: 0x5a3e20, // joints des lattes de parquet
+    keeperBackOffset: 1.15, // le vendeur est collé au mur du FOND (m du mur)
+    counterOffset: 2.2,    // comptoir : distance du mur du fond (m) : le vendeur est derrière, inatteignable
+    counterMaxLen: 4.5,    // longueur max du comptoir (m)
+    barrierHeight: 0.55,   // cloisons latérales fermant la zone vendeur (m) : basses mais bloquantes
+    counterColor: 0x6a4a2a, // bois du comptoir (comme la porte)
+    counterTopColor: 0x8a6a3a, // plateau du comptoir (bois plus clair)
+    vestColor: 0x2c3e50,   // gilet pare-balles exposé au mur (kevlar bleu nuit)
+    vestPlateColor: 0x44586e, // plaque frontale du gilet exposé
+    bazookaWallColor: 0x2f4a2f, // tube du bazooka exposé (vert militaire)
     roofColor: 0xffd23a,   // toit JAUNE PASTIS de la boutique (repérable de loin)
     price: 100,            // prix du gilet pare-balles (€)
     armor: 10,             // points de bouclier donnés par le gilet (prioritaires sur les PV)
     bazookaPrice: 1000,    // prix du bazooka (€) — touche B près du vendeur
     rocketPrice: 100,      // prix d'une roquette (€) — touche T près du vendeur
-    interactDistance: 2.5, // distance max au vendeur pour acheter avec E (m)
+    interactDistance: 3.5, // distance max au vendeur pour acheter avec E (m) : de l'autre côté du comptoir
     keeperColors: { body: 0x2a8a5a, head: 0xd8a880, legs: 0x2a2a2a, arms: 0x2a8a5a }, // look vendeur (vert)
   },
 
