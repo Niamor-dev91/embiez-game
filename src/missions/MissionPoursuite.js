@@ -241,6 +241,8 @@ export class MissionPoursuite {
         el.classList.add('on');
         if (this.obj) this.obj.textContent = '✅ Mission 3 réussie ! +' + this.cfg.reward + ' €';
         if (this.follow) this.follow.style.display = 'none';
+      } else if (this.next && this.next.wantsBanner()) {
+        this.next.updateUi(); // la mission suivante prend le bandeau (chaîne)
       } else {
         el.classList.remove('on');
       }

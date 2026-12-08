@@ -41,6 +41,23 @@ export class Player {
     // En FPS le joueur est caché : son arme est le view model Revolver.
     this.humanoid = createHumanoid(null, 0); // variante XIII n°0 (le joueur est caché en FPS de toute façon)
     this.group = this.humanoid.group;
+    // Armes visibles EN MAIN quand il pilote le jetski (assis, exposé) :
+    // accrochées au BRAS DROIT (elles suivent la pose "bras tendus" et toute
+    // animation) ; cachées sinon (FPS : view model ; autres véhicules : caché).
+    this.handGun = new THREE.Mesh( // revolver : le long du bras, au-delà de la main
+      new THREE.BoxGeometry(0.09, 0.34, 0.14),
+      new THREE.MeshLambertMaterial({ color: CONFIG.combat.gunColor })
+    );
+    this.handGun.position.set(0, -0.48, 0.1);
+    this.humanoid.armR.add(this.handGun);
+    this.handGun.visible = false;
+    this.handTube = new THREE.Mesh( // bazooka : tube le long du bras (épaule -> main)
+      new THREE.BoxGeometry(0.1, 0.95, 0.1),
+      new THREE.MeshLambertMaterial({ color: 0x2f4a2f })
+    );
+    this.handTube.position.set(0, -0.52, 0.06);
+    this.humanoid.armR.add(this.handTube);
+    this.handTube.visible = false;
   }
 
   // Tir hitscan depuis la caméra vers l'avant ; cibles = PNJ + hélicoptère de

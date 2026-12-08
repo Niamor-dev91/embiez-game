@@ -424,19 +424,24 @@ export class MissionBarDuPort {
   // Appelé par Game.interact() AVANT la boutique : true si E était pour Fernand
   tryTalk() {
     if (!this.playerNear()) return false;
-    if (this.state === 'available') {
-      this.start();
-    } else if (this.state === 'follow') {
+    if (this.state === 'follow') {
       this.game.notice = 'Fernand : "Continue de le suivre, sans te faire repérer !" 🕵️';
       this.game.noticeTimer = 5;
-    } else {
-      // Chaîne de missions : la première disponible se lance (2, 3, ...)
-      for (let m = this.next; m; m = m.next) {
-        if (m.canStart()) { m.start(); return true; }
-      }
-      this.game.notice = 'Fernand : "Beau boulot, môme !" 🍺';
-      this.game.noticeTimer = 5;
+      return true;
     }
+    // Chaîne de missions : on saute les missions déjà terminées ou en cours
+    // (les cheat codes terminent les missions en amont) et la première
+    // disponible se lance — parler à Fernand lance DIRECTEMENT la bonne.
+    for (let m = this; m; m = m.next) {
+      if (m.state === 'done' || m.state === 'active' || m.state === 'follow') continue;
+      const ready = m.canStart ? m.canStart() : m.state === 'available';
+      if (ready) { m.start(); return true; }
+      break; // la première mission non terminée verrouille la suite
+    }
+    this.game.notice = this.state === 'done'
+      ? 'Fernand : "Beau boulot, môme !" 🍺'
+      : 'Fernand : "Reviens me voir, j\'ai du travail pour toi." 🍺';
+    this.game.noticeTimer = 5;
     return true;
   }
 

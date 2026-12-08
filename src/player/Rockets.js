@@ -76,8 +76,9 @@ export class Rockets {
           if (Math.hypot(np.x - p.x, np.y + 1 - p.y, np.z - p.z) < 0.9) { boom = true; break; }
         }
       }
-      if (!boom) { // véhicules
+      if (!boom) { // véhicules (le véhicule du joueur est épargné : pas d'auto-destruction)
         for (const v of game.vehicles) {
+          if (v === game.vehicle) continue;
           if (v.hp !== undefined && v.hp <= 0) continue;
           if (Math.hypot(v.pos.x - p.x, v.pos.y + 0.9 - p.y, v.pos.z - p.z) < (v.hitRadius || 2) + 0.3) { boom = true; break; }
         }
@@ -107,6 +108,7 @@ export class Rockets {
       }
     }
     for (const v of game.vehicles) {
+      if (v === game.vehicle) continue; // pas d'auto-destruction (jetski du joueur épargné)
       if (Math.hypot(v.pos.x - x, v.pos.y + 0.9 - y, v.pos.z - z) < b.explosionRadius + (v.hitRadius || 2)) {
         damageVehicle(v, b.damage, game); // -15 PV au véhicule
       }

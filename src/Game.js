@@ -34,6 +34,7 @@ import { PoliceHelicopter } from './vehicles/PoliceHelicopter.js';
 import { MissionBarDuPort } from './missions/MissionBarDuPort.js';
 import { MissionCaisse } from './missions/MissionCaisse.js';
 import { MissionPoursuite } from './missions/MissionPoursuite.js';
+import { MissionInterception } from './missions/MissionInterception.js';
 import { Clouds } from './world/Clouds.js';
 import { DayNight } from './world/DayNight.js';
 
@@ -76,7 +77,7 @@ export class Game {
       if (e.repeat || !e.key || e.key.length !== 1) return;
       const ch = e.key.toLowerCase();
       if (ch < 'a' || ch > 'z') return;
-      this.cheatBuffer = (this.cheatBuffer + ch).slice(-8); // 'filature' = 8 lettres
+      this.cheatBuffer = (this.cheatBuffer + ch).slice(-12); // 'poursuite' = 9 lettres
       if (this.cheatBuffer === 'moula') {
         this.applyMoulaCheat();
         this.cheatBuffer = '';
@@ -85,14 +86,19 @@ export class Game {
         this.applyFilatureCheat();
         this.cheatBuffer = '';
       }
-      if (this.cheatBuffer === 'caisses') { // cheat : valider la mission 2
+      if (this.cheatBuffer === 'caisses') { // cheat : valider les missions 1+2
         this.applyCaissesCheat();
+        this.cheatBuffer = '';
+      }
+      if (this.cheatBuffer === 'poursuite') { // cheat : valider les missions 1+2+3
+        this.applyPoursuiteCheat();
         this.cheatBuffer = '';
       }
     });
     window.moula = () => this.applyMoulaCheat(); // console : moula()
     window.filature = () => this.applyFilatureCheat(); // console : filature() = mission 1 validée
-    window.caisses = () => this.applyCaissesCheat(); // console : caisses() = mission 2 validée
+    window.caisses = () => this.applyCaissesCheat(); // console : caisses() = missions 1+2 validées
+    window.poursuite = () => this.applyPoursuiteCheat(); // console : poursuite() = missions 1+2+3 validées
     window.pos = () => this.pos(); // console : pos() -> position courante {x, y, z, yaw, vehicle}
     this.inChapel = false;    // joueur dans la chapelle Sainte-Cécile
     this.wasInChapel = false; // pour détecter l'entrée (soin des PV)
@@ -117,8 +123,8 @@ export class Game {
     this.touch = new TouchControls();
     this.touch.onLook = (dx, dy) => this.playerCamera.look(dx, dy);
     // Bouton 🔫 : tap = arme suivante, appui long = sélecteur d'armes tapable
-    this.touch.onWeaponTap = () => { if (this.player.alive && !this.vehicle && !this.weaponUiOpen) this.cycleWeapon(); };
-    this.touch.onWeaponHold = () => { if (this.player.alive && !this.vehicle && !this.weaponUiOpen) this.openWeaponUi(); };
+    this.touch.onWeaponTap = () => { if (this.player.alive && this.canUseWeapons() && !this.weaponUiOpen) this.cycleWeapon(); };
+    this.touch.onWeaponHold = () => { if (this.player.alive && this.canUseWeapons() && !this.weaponUiOpen) this.openWeaponUi(); };
 
     // Mode 'player' (3e personne) par défaut, F8 = bascule caméra de debug
     this.mode = 'player';
@@ -302,6 +308,9 @@ export class Game {
     this.mission3 = new MissionPoursuite(this);
     this.mission2.next = this.mission3;
     this.mission3.prev = this.mission2;
+    this.mission4 = new MissionInterception(this);
+    this.mission3.next = this.mission4;
+    this.mission4.prev = this.mission3;
 
     // Lumière partagée pour les véhicules en feu (placée sur l'épave par updateVehicleFx)
     this.fireLight = new THREE.PointLight(0xff6622, 0, 16, 1.4);
@@ -378,8 +387,12 @@ export class Game {
   // --- Véhicules (voiturette + bateaux) : entrer / sortir avec E ---
 
   get vehicles() {
-    // voitures de circulation comprises : on peut les prendre avec E (piratage)
-    return [this.car, this.heliVehicle, ...this.boats, ...this.traffic];
+    // voitures de circulation comprises : on peut les prendre avec E (piratage) ;
+    // le bateau de contrebande de la mission 4 est une cible de tir (pas embarquable)
+    // + les wagons du petit train (corps de collision propres, à PV)
+    const m4boat = this.mission4 && this.mission4.boat ? [this.mission4.boat] : [];
+    return [this.car, this.heliVehicle, ...this.boats, ...this.traffic, ...m4boat,
+      ...this.traffic.flatMap((t) => t.wagons || [])];
   }
 
   vehicleLabel(v) {
@@ -488,9 +501,12 @@ export class Game {
     if (v.driven !== undefined) v.driven = true;
     // À bord du bateau à moteur : mini-jeu pêche (les 2 cannes à l'arrière)
     if (v.type === 'moteur') this.fishing.start();
-    // En voiture : vue FPV au poste de conduite (cabine cachée) ; hélico/bateaux : 3e personne
-    this.playerCamera.driverView = v === this.car || v.driverView === true;
-    if (v.setCabinVisible) v.setCabinVisible(false);
+    // 3e personne pour TOUS les véhicules désormais (plus de vue FPV) ;
+    // voiture un peu surélevée (cameraHeight), train bien plus haut
+    this.playerCamera.driverView = false;
+    if (v.setCabinVisible) v.setCabinVisible(true); // cabine visible en 3e personne
+    this.playerCamera.heightOffset = v.cameraHeight
+      ?? ((v === this.car || v.isTrafficCar) ? CONFIG.vehicle.cameraHeight : 0);
     this.playerCamera.distance = v.cameraDistance
       || (v === this.car ? CONFIG.vehicle.cameraDistance : CONFIG.boat.cameraDistance);
   }
@@ -571,6 +587,7 @@ export class Game {
     if (this.mission1) this.mission1.reset(); // mission 1 : Fernand re-disponible
     if (this.mission2) this.mission2.reset(); // mission 2 : caisses re-cachées
     if (this.mission3) this.mission3.reset(); // mission 3 : camion retiré
+    if (this.mission4) this.mission4.reset(); // mission 4 : bateau de contrebande retiré
     this.missionHeliCtl.reset(); // nouveau client île + mission réarmée
     // Maison reverrouillée (porte fermée) après un restart
     if (this.house) this.house.relock();
@@ -603,11 +620,24 @@ export class Game {
     this.noticeTimer = 6;
   }
 
-  // Cheat "caisses" : valide la mission 2 (sans la prime) — test rapide
+  // Cheat "caisses" : valide les missions 1 et 2 (sans la prime) — test rapide.
+  // Les missions précédentes en cours sont annulées : parler à Fernand lance
+  // directement la première mission non terminée (la 3).
   applyCaissesCheat() {
     if (!this.mission2) return;
+    if (this.mission1 && this.mission1.state !== 'done') this.mission1.forceDone();
     this.mission2.forceDone();
-    this.notice = 'Cheat : mission 2 validée ! La mission 3 t\'attend chez Fernand.';
+    this.notice = 'Cheat : missions 1 et 2 validées ! La mission 3 t\'attend chez Fernand.';
+    this.noticeTimer = 6;
+  }
+
+  // Cheat "poursuite" : valide les missions 1, 2 et 3 (sans la prime) — test rapide
+  applyPoursuiteCheat() {
+    if (!this.mission3) return;
+    if (this.mission1 && this.mission1.state !== 'done') this.mission1.forceDone();
+    if (this.mission2 && this.mission2.state !== 'done') this.mission2.forceDone();
+    this.mission3.forceDone();
+    this.notice = 'Cheat : missions 1 à 3 validées ! La mission 4 t\'attend chez Fernand.';
     this.noticeTimer = 6;
   }
 
@@ -631,6 +661,12 @@ export class Game {
     if (this.mission3 && this.mission3.state === 'active' && this.mission3.truck) {
       pins.push({ x: this.mission3.truck.pos.x, z: this.mission3.truck.pos.z, color: '#ff8830' }); // camion
       pins.push({ x: this.mission3.jetty.x, z: this.mission3.jetty.z, color: '#ff5040', ring: true }); // jetée
+    }
+    if (this.mission4 && this.mission4.state === 'active' && this.mission4.boat) {
+      pins.push({ x: this.mission4.boat.pos.x, z: this.mission4.boat.pos.z, color: '#ff5040' }); // contrebande
+      if (!this.mission4.departed) { // ancre : point d'attente du bateau (anneau doré)
+        pins.push({ x: this.mission4.anchor.x, z: this.mission4.anchor.z, color: '#ffd84a', ring: true });
+      }
     }
     return pins;
   }
@@ -705,6 +741,7 @@ export class Game {
       const onJetski = this.vehicle.type === 'jetski';
       const onTrain = this.vehicle.type === 'train';
       this.player.group.visible = onJetski || onTrain;
+      this.player.handGun.visible = this.player.handTube.visible = false; // reset (le jetski les rallume)
       if (onTrain) {
         const seat = this.vehicle.seatPos();
         this.player.group.position.set(seat.x, seat.y, seat.z);
@@ -721,10 +758,14 @@ export class Game {
         this.player.group.rotation.set(this.vehicle.group.rotation.x, vyaw, 0); // suit le cabrage
         this.player.group.scale.y = 0.72;                      // posture assise
         setJetskiPose(this.player.humanoid, true);             // bras tendus sur le guidon
+        // Drive-by : l'arme courante est visible en main (le view model FPS est caché)
+        this.player.handGun.visible = this.weapon === 'revolver';
+        this.player.handTube.visible = this.weapon === 'bazooka' && this.player.hasBazooka;
       } else {
         this.player.group.scale.y = 1;
         this.player.group.rotation.x = 0;
         setJetskiPose(this.player.humanoid, false);
+        this.player.handGun.visible = this.player.handTube.visible = false;
       }
     }
     for (const npc of this.npcs) npc.update(delta, this.player);
@@ -769,7 +810,7 @@ export class Game {
       // Tir du joueur (clic souris ou F) avec cooldown ; toucher un PNJ
       // alerte les policiers
       this.fireCooldown -= delta;
-      if (this.player.alive && !this.vehicle && !this.inChapel && (Input.mouseDown || Input.isDown('KeyF')) && this.fireCooldown <= 0) {
+      if (this.player.alive && this.canUseWeapons() && !this.inChapel && (Input.mouseDown || Input.isDown('KeyF')) && this.fireCooldown <= 0) {
         if (onTennis) { // sur un court : la raquette envoie une balle de tennis
           this.fireCooldown = 0.5;
           this.tennisCtl.launchTennisBall();
@@ -798,7 +839,9 @@ export class Game {
         } else if (this.revolver.tryShoot()) { // consomme une balle (6 max), rechargement auto si vide
           this.sound.shoot(); // coup de feu du joueur
           this.fireCooldown = CONFIG.weapon.revolver.cooldown;
-          const target = this.player.shoot(this.npcs, this.camera, this.heli, this.vehicles,
+          // À bord (jetski), on ne se tire pas dessus soi-même
+          const targets = this.vehicles.filter((v) => v !== this.vehicle);
+          const target = this.player.shoot(this.npcs, this.camera, this.heli, targets,
             (v) => damageVehicle(v, 1, this)); // chaque balle = -1 PV au véhicule touché
           if (target && !target.isHelicopter) {
             if (target.isBandit) {
@@ -837,7 +880,7 @@ export class Game {
       }
       if (eDown) {
         this.eHoldTime += delta;
-        if (!this.weaponUiOpen && this.player.alive && !this.vehicle && this.eHoldTime > 0.3) this.openWeaponUi();
+        if (!this.weaponUiOpen && this.player.alive && this.canUseWeapons() && this.eHoldTime > 0.3) this.openWeaponUi();
       }
       if (!eDown && this.eHeld) { // front descendant de E
         if (this.weaponUiOpen) {
@@ -867,13 +910,13 @@ export class Game {
 
       // Molette souris + croix directionnelle (manette) : défilent les armes
       const wheel = Input.wheel;
-      if (wheel !== 0 && this.player.alive && !this.vehicle) {
+      if (wheel !== 0 && this.player.alive && this.canUseWeapons()) {
         if (!this.weaponUiOpen) this.openWeaponUi();
         this.moveWeaponSel(wheel > 0 ? 1 : -1);
       }
       for (const [pcode, pdir] of [['DPadLeft', -1], ['DPadUp', -1], ['DPadRight', 1], ['DPadDown', 1]]) {
         const pdown = Input.isDown(pcode);
-        if (pdown && !this['pad' + pcode] && this.player.alive && !this.vehicle) {
+        if (pdown && !this['pad' + pcode] && this.player.alive && this.canUseWeapons()) {
           if (!this.weaponUiOpen) this.openWeaponUi();
           this.moveWeaponSel(pdir);
         }
@@ -886,8 +929,8 @@ export class Game {
 
 
       // Voiture conduite par le joueur (voiturette OU voiture de trafic piratée)
-      const drivenCar = this.vehicle && (this.vehicle === this.car || this.vehicle.isTrafficCar)
-        ? this.vehicle : null;
+      const drivenCar = this.vehicle && (this.vehicle === this.car || this.vehicle.isTrafficCar
+        || this.vehicle.type === 'train') ? this.vehicle : null; // le train se conduit comme une voiture
       if (this.vehicle) {
         this.vehicle.update(delta, this.player.alive); // joueur KO = on ne conduit plus
         // Véhicule en feu (0 PV) avec le joueur à bord : il brûle
@@ -1020,8 +1063,54 @@ export class Game {
             tc.hitCooldown = drivenCar.hitCooldown = CONFIG.vehicle.collisionHitCooldown;
           }
         }
+        // --- Collision voiture de trafic <-> autres véhicules (bateaux, hélico, wagons du train...) ---
+        for (const o of this.vehicles) {
+          if (o === tc || o === this.vehicle || o === this.car) continue; // déjà gérés ailleurs
+          if (o.isWagon && o.train === tc) continue; // pas les siens propres
+          if (Math.hypot(tc.pos.x - o.pos.x, tc.pos.z - o.pos.z) < tc.radius + (o.radius || 2)) {
+            resolveCircleVsCircle(tc.pos, tc.radius, o.pos, o.radius || 2);
+          }
+        }
       }
-      // Son continu : moteur de la voiture quand on conduit (pitch = vitesse)
+      // --- Wagons du train : mêmes collisions que la locomotive (PNJ, véhicules) ---
+      for (const tr of this.traffic) {
+        for (const w of (tr.wagons || [])) {
+          if (w === this.vehicle) continue; // on pilote le train : géré via drivenCar
+          for (const npc of this.npcs) {
+            if (npc.hp <= 0) continue;
+            const d = Math.hypot(npc.group.position.x - w.pos.x, npc.group.position.z - w.pos.z);
+            if (d < w.radius + CONFIG.npc.radius) {
+              if (npc.carHitCooldown <= 0) {
+                npc.takeDamage(CONFIG.combat.damagePerShot, w.pos);
+                npc.carHitCooldown = CONFIG.vehicle.npcHitCooldown;
+                damageVehicle(w, 1, this);
+              }
+              const nx = npc.group.position.x - w.pos.x, nz = npc.group.position.z - w.pos.z;
+              const nd = Math.hypot(nx, nz);
+              const minD = w.radius + CONFIG.npc.radius;
+              if (nd < minD && nd > 1e-4) npc.addPush(nx * ((minD - nd) / nd), nz * ((minD - nd) / nd));
+            }
+          }
+          for (const o of this.vehicles) {
+            if (o === w || o === tr || (o.isWagon && o.train === tr)) continue; // pas les siens
+            if (o === this.vehicle) continue; // le véhicule piloté est géré via drivenCar
+            if (Math.hypot(w.pos.x - o.pos.x, w.pos.z - o.pos.z) < w.radius + (o.radius || 2)) {
+              resolveCircleVsCircle(w.pos, w.radius, o.pos, o.radius || 2);
+            }
+          }
+        }
+      }
+      // --- Collisions du véhicule piloté avec les autres véhicules (bateaux, hélico, wagons...) ---
+      if (drivenCar) {
+        for (const o of this.vehicles) {
+          if (o === drivenCar) continue;
+          if (o.isWagon && o.train === drivenCar) continue; // pas les siens propres
+          if (Math.hypot(drivenCar.pos.x - o.pos.x, drivenCar.pos.z - o.pos.z) < drivenCar.radius + (o.radius || 2)) {
+            resolveCircleVsCircle(drivenCar.pos, drivenCar.radius, o.pos, o.radius || 2);
+            resolveCircleVsCircle(o.pos, o.radius || 2, drivenCar.pos, drivenCar.radius);
+          }
+        }
+      }
       // (désactivé par défaut : sound.engine = false)
       if (CONFIG.sound.engine && drivenCar && this.player.alive && !this.car.broken) {
         this.sound.engineOn();
@@ -1045,6 +1134,7 @@ export class Game {
       this.mission1.update(delta); // mission 1 : filer le docker (bar du port)
       this.mission2.update(delta); // mission 2 : fouiller la cache de la côte sud
       this.mission3.update(delta); // mission 3 : course-poursuite du camion de pastis
+      this.mission4.update(delta); // mission 4 : interception en mer du bateau de contrebande
       this.playerCamera.update(delta);
     }
     // Les voitures de circulation avancent dans TOUS les modes (même debug F8)
@@ -1085,9 +1175,11 @@ export class Game {
         return;
       }
     }
-    // Véhicule le plus proche, s'il est assez proche
+    // Véhicule le plus proche, s'il est assez proche (la cible de mission 4
+    // n'est pas embarquable : noBoard)
     let best = null, bd = Infinity;
     for (const v of this.vehicles) {
+      if (v.noBoard) continue;
       const d = Math.hypot(this.player.group.position.x - v.pos.x, this.player.group.position.z - v.pos.z);
       if (d < bd) { bd = d; best = v; }
     }
@@ -1095,6 +1187,11 @@ export class Game {
   }
 
   // --- Sélecteur d'armes (E maintenu + molette / D-pad / tap E tactile) ---
+
+  // Armes utilisables à bord ? Seul le jetski permet le tir en mouvement
+  // (drive-by) : le joueur est exposé, assis dessus. Ailleurs : non.
+  canUseWeapons() { return !this.vehicle || this.vehicle.type === 'jetski'; }
+
   weaponSlots() { return CONFIG.weapon.slots.filter((w) => w !== 'bazooka' || this.player.hasBazooka); }
 
   // Passe à l'arme suivante dans le sélecteur (bouton 🔫 tactile, tap)

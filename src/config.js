@@ -159,6 +159,7 @@ export const CONFIG = {
     friction: 3,             // ralentissement naturel (m/s²)
     turnSpeed: 2.2,          // rad/s (à pleine vitesse)
     cameraDistance: 8,       // distance de la caméra en mode voiture
+    cameraHeight: 2,         // surhaussement : vue 3e personne un peu surélevée
     interactDistance: 3,     // distance max pour entrer avec E
     waterPanneTime: 3,        // secondes dans l'eau avant la panne (s)
     npcHitCooldown: 1,       // secondes entre deux pertes de PV (voiture vs PNJ)
@@ -261,8 +262,8 @@ export const CONFIG = {
     wagons: 2,               // wagons tractés
     wagonGap: 4.6,           // distance entre véhicules le long du circuit (m)
     wheelRadius: 0.35,       // roues (m)
-    cameraDistance: 21,      // caméra 3e personne (reculée : c'est long, un train)
-    cameraHeight: 4,         // surhaussement : vue plongeante agréable en conduite
+    cameraDistance: 31,      // caméra 3e personne (loin : c'est long, un train)
+    cameraHeight: 8,         // surhaussement : vue plongeante agréable en conduite
   },
   combat: {
     playerHp: 10,            // points de vie du joueur
@@ -409,6 +410,26 @@ export const CONFIG = {
     jettyRadius: 5,        // le camion est à moins de ça de la jetée -> cargaison embarquée (échec)
     warnRemaining: 80,     // alerte HUD quand il reste moins que ça avant la jetée (m)
     truckLeaveTimer: 12,   // le camion cramé reste visible puis disparaît (s)
+  },
+  // --- Mission 4 "Interception en mer" (après la mission 3) ---
+  mission4: {
+    reward: 1500,          // € gagnés quand le bateau de contrebande coule
+    boatType: 'moteur',    // type du bateau de contrebande (rapide)
+    boatLisere: 0x1a1a1f,  // liseré noir : coque sombre repérable
+    markerColor: 0xffc020, // losange doré au-dessus du bateau (comme les autres missions)
+    markerHeight: 3.2,     // hauteur du losange au-dessus de la coque (m)
+    dayTime: 0.5,          // timeOfDay imposé au départ (plein midi)
+    anchorOffshore: 140,   // le bateau attend à cette distance au large de la côte (m) : hors de portée du revolver (120)
+    waitRadius: 260,       // il appareille quand le joueur approche à moins de ça (m)
+    graceTime: 150,        // ... ou au bout de ce délai même si le joueur traîne (s)
+    speed: 12,             // vitesse de fuite (m/s) : plus lent qu'un jetski (24), plus vite qu'un voilier (10)
+    ramDamage: 2,          // dégâts d'éperon infligés au bateau de contrebande par collision
+    escapeLeg: 250,        // cap final au large : longueur du dernier segment (m)
+    escapeWarn: 300,       // alerte HUD quand il reste moins que ça avant le large (m)
+    wreckTimer: 25,        // l'épave coule puis disparaît (s)
+    ringStep: Math.PI / 12, // 15° entre deux points de l'arc côtier
+    arc: Math.PI / 2,      // 90° de côte à longer avant le cap au large
+    offshorePath: 18,      // la route longe le trait de côte à cette distance (m)
   },
   house: {
     price: 10000,          // prix de la maison achetable (€)
