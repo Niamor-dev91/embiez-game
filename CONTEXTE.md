@@ -25,17 +25,24 @@ brouillard de distance. Projet solo en vibecoding.
 
 ## Structure
 ```
-index.html            canvas plein écran + HUD (#hud, #gameover, #compass, #touch-ui)
+index.html            canvas plein écran + HUD (#hud, #gameover, #compass, #touch-ui, #mission1)
 src/main.js           point d'entrée, expose window.__game (debug console F12)
-src/Game.js           classe Game : scène, boucle, HUD, véhicules, missions, boutique
+src/Game.js           classe Game : chef d'orchestre (init monde, boucle, entrées, véhicules)
 src/config.js         CONFIG : tous les paramètres
-src/world/            Terrain, Sea, Roads, Buildings, Vegetation, Ground, Pickups + data/
-src/player/           Player, PlayerCamera (FPS + 3e pers véhicule), Revolver (view model)
+src/world/            Terrain, Sea, Roads, Buildings, Vegetation, Ground, Pickups, Chapel,
+                      TennisCourts, Clouds, DayNight (cycle jour/nuit), Shop (boutique),
+                      BuyableHouse (maison achetable) + data/
+src/player/           Player, PlayerCamera (FPS + 3e pers véhicule), Revolver + Bazooka
+                      (view models), Rockets (tir roquettes + explosions)
 src/vehicles/         Car (pick-up), Boat (voilier/moteur/jetski), Helicopter (civil),
-                      PoliceHelicopter, TrafficCar
-src/npc/              Npc (civils + policiers)
+                      PoliceHelicopter, TrafficCar, TourTrain, VehicleHealth (PV/fumée/feu)
+src/npc/              Npc (civils + policiers), GltfModels (personnages GLB)
+src/missions/         MissionBarDuPort (mission 1 : filature du docker), MissionLivraison
+                      (livraison pastis voiturette), MissionHeli (livraison hélico)
+src/minigames/        TennisGame (mini-jeu tennis : PNJ, paire, balles, swings)
+src/ui/               Hud (texte d'état, mini-carte, boussole, overlays)
 src/utils/            Input, TouchControls, Collisions, Combat, Humanoid, Outline,
-                      Sound, DebugCamera, random (PRNG seeded)
+                      Sound, DebugCamera, Fishing, random (PRNG seeded)
 scripts/              build-embiez-data.mjs (IGN -> embiez.js), build-embiez-osm.mjs (OSM -> embiez-osm.js), geo.js
 public/music/         musique de fond + CREDITS.txt (servie telle quelle par Vite)
 ```
@@ -67,6 +74,10 @@ public/music/         musique de fond + CREDITS.txt (servie telle quelle par Vit
   visibles Est->Ouest, 400 étoiles la nuit, 1 fenêtre sur 5 allumée, phares des voitures
 - **12 nuages** blancs dans le ciel qui apparaissent, grossissent, dérivent (0,67 m/s),
   rétrécissent et disparaissent (cycle 75-150 s)
+- **Mission 1 "Le bar du port"** (se lance au lancement du jeu) : parler à Fernand (cylindre
+  bleu, devant le bar du port) -> filature DE NUIT d'un docker en gilet jaune du quai jusqu'au
+  hangar : cône de vision + jauge de détection, compteur de distance (perdu de vue = échec),
+  échec s'il est blessé ou s'il arrive sans être suivi ; succès = +500 €, réessayable
 - **Mission "Livraison de pastis"** : entrer dans la voiture lance un chrono de 90 s pour
   rejoindre un PNJ client à 200-500 m sur la même île (cylindre doré) ; succès = +100 €
 - **Boutique** (grande maison au toit JAUNE PASTIS, porte dans le mur, plafond beige) :
