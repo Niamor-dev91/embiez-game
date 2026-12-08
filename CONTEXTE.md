@@ -32,6 +32,8 @@ src/config.js         CONFIG : tous les paramètres
 src/world/            Terrain, Sea, Roads, Buildings, Vegetation, Ground, Pickups, Chapel,
                       TennisCourts, Clouds, DayNight (cycle jour/nuit), Shop (boutique),
                       BuyableHouse (maison achetable) + data/
+src/animals/          Horse (chevaux en champ + findField), Birds (goélands/pigeons/cormorans),
+                      Dolphins (banc de dauphins), Pets (chats/chiens)
 src/player/           Player, PlayerCamera (FPS + 3e pers véhicule), Revolver + Bazooka
                       (view models), Rockets (tir roquettes + explosions)
 src/vehicles/         Car (pick-up), Boat (voilier/moteur/jetski), Helicopter (civil),

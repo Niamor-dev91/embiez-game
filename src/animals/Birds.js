@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { mulberry32 } from '../utils/random.js';
 import { resolveCollisions, pointBlocked } from '../utils/Collisions.js';
-import osmData from './data/embiez-osm.js';
+import osmData from '../world/data/embiez-osm.js';
 
 // Oiseaux de l'île, mêmes codes visuels que le reste du jeu (formes lisses
 // + outline toon noir) :

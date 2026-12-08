@@ -25,10 +25,10 @@ import { TrafficCar, pickTrafficRoads } from './vehicles/TrafficCar.js';
 import { initVehicleHealth, damageVehicle, updateVehicleFx } from './vehicles/VehicleHealth.js';
 import { Boat, dockSpots } from './vehicles/Boat.js';
 import { TourTrain } from './vehicles/TourTrain.js';
-import { findField, Horse } from './world/Animals.js';
-import { createBirds } from './world/Birds.js';
-import { createPets } from './world/Pets.js';
-import { DolphinPod } from './world/Dolphins.js';
+import { findField, Horse } from './animals/Horse.js';
+import { createBirds } from './animals/Birds.js';
+import { createPets } from './animals/Pets.js';
+import { DolphinPod } from './animals/Dolphins.js';
 
 import { PoliceHelicopter } from './vehicles/PoliceHelicopter.js';
 import { MissionBarDuPort } from './missions/MissionBarDuPort.js';
@@ -220,7 +220,7 @@ export class Game {
       for (let i = 0; i < CONFIG.animals.count; i++) {
         this.horses.push(new Horse(this.scene, this.ground, field, 9000 + i, colliders));
       }
-      console.log('[Animals] champ à (' + field.x.toFixed(0) + ', ' + field.z.toFixed(0) + ') r=' + field.r + ' m | ' + this.horses.length + ' chevaux');
+      console.log('[Horses] champ à (' + field.x.toFixed(0) + ', ' + field.z.toFixed(0) + ') r=' + field.r + ' m | ' + this.horses.length + ' chevaux');
     }
     // Oiseaux : goélands au-dessus du port, pigeons près des maisons,
     // cormorans qui sèchent leurs ailes sur les rochers de la côte

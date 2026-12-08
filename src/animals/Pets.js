@@ -4,7 +4,7 @@ import { CONFIG } from '../config.js';
 import { mulberry32 } from '../utils/random.js';
 import { resolveCollisions, pointBlocked } from '../utils/Collisions.js';
 import { Pigeon, Gull } from './Birds.js';
-import osmData from './data/embiez-osm.js';
+import osmData from '../world/data/embiez-osm.js';
 
 // Animaux de compagnie de l'île, mêmes codes visuels que le reste du jeu
 // (formes lisses + outline toon noir) :

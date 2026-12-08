@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { mulberry32 } from '../utils/random.js';
 import { resolveCollisions } from '../utils/Collisions.js';
-import osmData from './data/embiez-osm.js';
+import osmData from '../world/data/embiez-osm.js';
 
 // Chevaux qui se baladent dans un champ (zone verte sans arbres) au milieu
 // de l'île, sur un petit circuit en forme de 8 (lemniscate de Bernoulli) avec
