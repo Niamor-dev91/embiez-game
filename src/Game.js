@@ -48,6 +48,7 @@ import { TennisGame } from './minigames/TennisGame.js';
 import { TouchControls } from './utils/TouchControls.js';
 
 import { Sound } from './utils/Sound.js';
+import { Hud } from './ui/Hud.js';
 
 // Classe principale : renderer, scène, caméra, boucle d'animation.
 
@@ -56,18 +57,9 @@ export class Game {
   constructor(canvas) {
     this.canvas = canvas;
     this.clock = new THREE.Clock();
-    this.hud = document.getElementById('hud');
-    this.gameOverEl = document.getElementById('gameover'); // overlay "GAME OVER" au KO
-    this.underwaterEl = document.getElementById('underwater'); // voile bleu flouté (tête sous l'eau)
-    this.compassNeedle = document.getElementById('compass-needle'); // boussole bas droite
-    this.minimap = document.getElementById('minimap'); // mini-carte bas gauche
-    this.minimapCtx = this.minimap ? this.minimap.getContext('2d') : null;
-    this.minimapTick = 0;
-    this.compassCap = document.getElementById('compass-cap');
-    this.creditsEl = document.getElementById('credits'); // crédits de fin (dans la maison achetée)
+    this.hud = new Hud(this); // HUD (texte, mini-carte, boussole, overlays) — cf. src/ui/Hud.js
     this.sound = new Sound(); // sons procéduraux (WebAudio)
     this.fireCooldown = 0;
-    this.lastHud = '';
     this.vehicle = null; // véhicule actif (car ou boat), null = à pied
     this.burnAcc = 0;    // accumulateur de brûlure (joueur à bord d'un véhicule en feu à 0 PV)
     this.eHeld = false;  // détection de front montant pour la touche E
@@ -986,84 +978,9 @@ export class Game {
     for (const v of this.vehicles) updateVehicleFx(v, delta, this.fireLight);
     this.rocketsCtl.update(delta);      // roquettes en vol (même si le joueur est KO)
     this.rocketsCtl.updateFx(delta);    // particules + flash de la dernière explosion
-    this.updateHud();
+    this.hud.update();
   }
 
-  // Boussole en bas à droite : cap de la caméra active (0° = Nord, 90° = Est).
-  // Repère monde : x = est, z = -nord ; yaw caméra 0 regarde -Z = Nord.
-  // Mini-carte bas gauche : l'île vue du dessus (texture peinture du terrain, nord en haut)
-  // + flèche du joueur à sa position, orientée selon la caméra.
-  updateMinimap() {
-    if (!this.minimapCtx || !this.terrain.paintCanvas) return;
-    if (++this.minimapTick % 6 !== 0) return; // ~10 fois par seconde
-    const ctx = this.minimapCtx;
-    const S = this.minimap.width;
-    const size = this.terrain.size;
-    ctx.clearRect(0, 0, S, S);
-    // ligne 0 du canvas de peinture = nord (z=-size/2) : on dessine tel quel, nord en haut
-    ctx.drawImage(this.terrain.paintCanvas, 0, 0, S, S);
-    // masque EAU en bleu (la peinture du sol colore le fond marin en sable) : mis en cache une fois
-    if (!this.minimapWater) {
-      const wc = document.createElement('canvas');
-      wc.width = wc.height = S;
-      const wctx = wc.getContext('2d');
-      const img = wctx.createImageData(S, S);
-      const sea = new THREE.Color(CONFIG.sea.color);
-      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-        const wx = (x / S) * size - size / 2;
-        const wz = (y / S) * size - size / 2; // mini-carte : nord (-z) en haut
-        if (this.terrain.heightAt(wx, wz) < 0) {
-          const k = (y * S + x) * 4;
-          img.data[k] = sea.r * 255; img.data[k + 1] = sea.g * 255; img.data[k + 2] = sea.b * 255; img.data[k + 3] = 235;
-        }
-      }
-      wctx.putImageData(img, 0, 0);
-      this.minimapWater = wc;
-    }
-    ctx.drawImage(this.minimapWater, 0, 0);
-    const p = this.player.group.position;
-    const px = ((p.x + size / 2) / size) * S;
-    const py = ((p.z + size / 2) / size) * S; // nord (-z) en haut
-    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
-    const ang = Math.atan2(dir.x, -dir.z); // 0 = nord (haut), croissant vers l'est (droite)
-    ctx.save();
-    ctx.translate(px, py);
-    ctx.rotate(ang);
-    ctx.fillStyle = '#ff4a2a';
-    ctx.strokeStyle = '#101018';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, -7); ctx.lineTo(5, 6); ctx.lineTo(0, 3); ctx.lineTo(-5, 6); ctx.closePath();
-    ctx.fill(); ctx.stroke();
-    ctx.restore();
-  }
-
-  updateCompass() {
-    if (!this.compassNeedle) return;
-    const yaw = this.mode === 'debug' ? this.debugCamera.yaw : this.playerCamera.yaw;
-    const cap = (((-yaw) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2); // 0..2π, 0 = Nord
-    const deg = (cap * 180) / Math.PI;
-    this.compassNeedle.style.transform = 'rotate(' + deg.toFixed(1) + 'deg)';
-    if (this.compassCap) {
-      const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
-      this.compassCap.textContent = dirs[Math.round(deg / 45) % 8] + ' ' + Math.round(deg) + '°';
-    }
-  }
-
-  // HUD : points de vie du joueur + infos (en haut à gauche)
-  // Le joueur est DANS sa maison achetée -> les crédits de fin s'affichent
-  playerInOwnedHouse() {
-    const hs = this.house;
-    if (!hs || !hs.owned) return false;
-    const h = hs.house;
-    const dx = this.player.group.position.x - h.cx;
-    const dz = this.player.group.position.z - h.cz;
-    const cosY = Math.cos(h.yaw), sinY = Math.sin(h.yaw);
-    const lx = dx * cosY - dz * sinY; // position dans le repère local de la maison
-    const lz = dx * sinY + dz * cosY;
-    // marge de 0,8 m : couvre le seuil de la porte et l'épaisseur des murs
-    return Math.abs(lx) < h.w / 2 + 0.8 && Math.abs(lz) < h.d / 2 + 0.8; // marge 0,8 m (seuil de porte, épaisseur des murs)
-  }
 
   // Interaction E (tap court) : mission 1 (Fernand), boutique, maison achetable, véhicule le plus proche
   interact() {
@@ -1163,112 +1080,6 @@ export class Game {
     const lz = dx * sinY + dz * cosY;
     return Math.abs(lx) < c.w / 2 + 0.8 && Math.abs(lz) < c.d / 2 + 0.8;
   }
-
-  updateHud() {
-    this.updateCompass(); // la boussole tourne même si le texte HUD ne change pas
-    this.updateMinimap(); // mini-carte bas gauche
-    let txt;
-    if (this.touch && this.touch.setRespawnVisible) this.touch.setRespawnVisible(!this.player.alive);
-    if (this.gameOverEl) this.gameOverEl.style.display = this.player.alive ? 'none' : 'flex'; // overlay GAME OVER
-    // Partie de l'écran sous l'eau : bande bleue floutée ancrée en bas, dont la
-    // hauteur = fraction de l'écran sous la ligne d'eau. La ligne d'eau (horizon)
-    // dépend du pitch ; la profondeur de la caméra fait monter la bande jusqu'à
-    // couvrir tout l'écran quand la tête est bien sous la surface.
-    if (this.underwaterEl) {
-      const cp = this.camera.position;
-      const surface = this.sea ? this.sea.surfaceYAt(cp.x, cp.z) : 0; // surface ondulée
-      const pitch = this.camera.rotation.x;
-      const tanHalfFov = Math.tan((this.camera.fov * Math.PI / 180) / 2);
-      const horizon = -Math.tan(pitch) / tanHalfFov; // NDC y de la ligne d'eau (+1 = haut)
-      const f = Math.max(0, Math.min(1, (horizon + 1) / 2 + (surface - cp.y) * 0.8));
-      if (f <= 0.001) this.underwaterEl.classList.remove('on');
-      else {
-        this.underwaterEl.classList.add('on');
-        this.underwaterEl.style.height = (f * 100).toFixed(1) + '%';
-      }
-    }
-    if (!this.player.alive) {
-      txt = this.touch && this.touch.active
-        ? 'KO ! Touche le bouton R pour réapparaître'
-        : 'KO ! Appuie sur R pour réapparaître';
-    } else {
-      const ammoTxt = this.weapon === 'fist'
-        ? '✊ Mains nues'
-        : this.weapon === 'bazooka'
-          ? '🚀 Bazooka : ' + this.bazooka.rockets + '/' + CONFIG.weapon.bazooka.maxRockets + ' roquettes'
-            + (this.bazooka.rockets === 0 ? ' VIDE !' : '')
-          : (this.revolver.isReloading
-          ? 'RECHARGEMENT…'
-          : 'Revolver : ' + this.revolver.ammo + '/' + this.revolver.maxAmmo
-            + ' | stock ' + this.revolver.reserve + '/' + this.revolver.maxReserve
-            + (this.revolver.ammo === 0 && this.revolver.reserve === 0 ? ' VIDE !' : ''));
-      txt = 'PV : ' + this.player.hp + '/' + CONFIG.combat.playerHp
-        + (this.player.armor > 0 ? ' 🛡' + this.player.armor : '')
-        + '   |   💰 ' + this.player.money + ' €   |   ' + ammoTxt + '   |   clic ou F = tirer';
-      if (this.wanted) txt += '   |   ⚠ RECHERCHÉ ' + Math.ceil(this.wantedTimer) + ' s';
-      if (this.heli.state === 'active') txt += '   |   hélico ' + this.heli.hp + '/' + this.heli.maxHp + ' PV';
-      if (this.mission.active) txt += '   |   🍾 MISSION pastis : ' + Math.ceil(this.mission.timeLeft) + ' s';
-      if (this.missionHeli && this.missionHeli.active) txt += '   |   🚁 MISSION pastis (île) : ' + Math.ceil(this.missionHeli.timeLeft) + ' s';
-      if (this.vehicle) {
-        const pan = this.vehicle === this.car && this.car.broken
-          ? "   |   PANNE ! (trop longtemps dans l'eau)"
-          : '';
-        txt += '   |   ZQSD = conduire ' + this.vehicleLabel(this.vehicle) + ', E = sortir' + pan;
-      } else {
-        // Véhicule le plus proche, s'il est assez près
-        let best = null;
-        let bd = Infinity;
-        for (const v of this.vehicles) {
-          const d = Math.hypot(
-            this.player.group.position.x - v.pos.x,
-            this.player.group.position.z - v.pos.z
-          );
-          if (d < bd) { bd = d; best = v; }
-        }
-        if (best && bd < this.vehicleInteractDistance(best)) {
-          txt += '   |   E : prendre ' + this.vehicleLabel(best);
-        }
-        if (this.shop) {
-          const kp = this.shop.keeper.group.position;
-          const pd = Math.hypot(this.player.group.position.x - kp.x, this.player.group.position.z - kp.z);
-          if (pd < CONFIG.shop.interactDistance) {
-            txt += '   |   E : gilet pare-balles 🛡' + CONFIG.shop.armor + ' (' + CONFIG.shop.price + ' €)';
-            txt += '   |   B : bazooka 🚀 (' + CONFIG.shop.bazookaPrice + ' €' + (this.player.hasBazooka ? ', acheté' : '') + ')';
-            if (this.player.hasBazooka) txt += '   |   T : roquette (' + CONFIG.shop.rocketPrice + ' €)';
-          }
-        }
-        if (this.house) {
-          const ip = this.house.icon.position;
-          const idd = Math.hypot(this.player.group.position.x - ip.x, this.player.group.position.z - ip.z);
-          if (idd < CONFIG.house.interactDistance && !this.house.owned) {
-            txt += '   |   E : acheter la maison 🏠 (' + CONFIG.house.price + ' €)';
-          }
-          const np = this.house.neighbor.group.position;
-          const ndd = Math.hypot(this.player.group.position.x - np.x, this.player.group.position.z - np.z);
-          if (ndd < CONFIG.house.interactDistance) {
-            txt += '   |   E : parler au voisin 🗣';
-          }
-        }
-        if (this.mission1) {
-          const p = this.mission1.hudPrompt(); // E : parler à Fernand (à côté de lui)
-          if (p) txt += '   |   ' + p;
-        }
-      }
-    }
-    if (!this.vehicle && this.tennis && this.tennis.contains(this.player.group.position.x, this.player.group.position.z)) txt += '   |   🎾 échanges ' + this.rally + '/' + CONFIG.tennis.rallyTarget;
-    if (this.noticeTimer > 0 && this.player.alive) txt += '   |   ' + this.notice;
-    // indicateur jour/nuit + heure
-    const heure = Math.floor(this.timeOfDay * 24);
-    txt += '   |   ' + (this.isNight ? '☾' : '☀') + ' ' + heure + 'h';
-    // Crédits de fin affichés quand on est dans sa maison achetée
-    if (!this.creditsEl) this.creditsEl = document.getElementById('credits'); // au cas où le DOM n'était pas prêt au constructeur
-    if (this.creditsEl) this.creditsEl.style.display = this.playerInOwnedHouse() ? 'flex' : 'none';
-    if (txt !== this.lastHud) {
-      this.hud.textContent = txt;
-      this.lastHud = txt;
-    }
-  }
-
 
   async start() {
     // Charge les modèles GLB des PNJ (CC0, servis depuis public/models/pnj/)
