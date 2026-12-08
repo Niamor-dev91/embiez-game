@@ -19,7 +19,7 @@ export class Hud {
     this.minimapCtx = this.minimap ? this.minimap.getContext('2d') : null;
     this.minimapTick = 0;
     this.minimapWater = null; // masque eau (cache)
-    this.creditsEl = document.getElementById('credits'); // crédits de fin (dans la maison achetée)
+    this.creditsEl = document.getElementById('credits'); // générique de fin (épilogue mission 5)
     this.lastHud = '';
   }
 
@@ -195,9 +195,14 @@ export class Hud {
     // indicateur jour/nuit + heure
     const heure = Math.floor(this.game.timeOfDay * 24);
     txt += '   |   ' + (this.game.isNight ? '☾' : '☀') + ' ' + heure + 'h';
-    // Crédits de fin affichés quand on est dans sa maison achetée
+    // Générique de fin : affiché une fois l'épilogue (mission 5) terminé et son
+    // bandeau de victoire retombé — aucun lien avec la maison achetée.
     if (!this.creditsEl) this.creditsEl = document.getElementById('credits'); // au cas où le DOM n'était pas prêt au constructeur
-    if (this.creditsEl) this.creditsEl.style.display = this.game.playerInOwnedHouse() ? 'flex' : 'none';
+    if (this.creditsEl) {
+      const m5 = this.game.mission5;
+      const epilogueDone = !!(m5 && m5.state === 'done' && m5.doneTimer <= 0);
+      this.creditsEl.style.display = epilogueDone ? 'flex' : 'none';
+    }
     if (txt !== this.lastHud) {
       this.el.textContent = txt;
       this.lastHud = txt;

@@ -422,6 +422,34 @@ export const CONFIG = {
     arc: Math.PI / 2,      // 90° de côte à longer avant le cap au large
     offshorePath: 18,      // la route longe le trait de côte à cette distance (m)
   },
+  // --- Mission 5 « Le Maquis de la Tour » (épilogue, après la mission 4) ---
+  mission5: {
+    reward: 2500,          // € gagnés quand Marius le Maquis tombe
+    bossHp: 50,            // PV du boss (beaucoup plus résistant qu'un policier : 5)
+    bossSeed: 777,         // seed du boss (reproductible)
+    bossColors: { body: 0x1a1a1f, head: 0xd8a880, legs: 0x1a1a1f, arms: 0x1a1a1f, hair: 0x1a1a1a }, // tout de noir vêtu
+    guardCount: 2,         // gardes du Maquis autour de la tour
+    guardSeed: 778,        // seed des gardes
+    guardColors: { body: 0x3a2a1a, head: 0xd8a880, legs: 0x2a2a2a, arms: 0x3a2a1a, hair: 0x1a1a1a }, // like des gardes mission 2
+    bossPatrolRadius: 7,   // ronde du boss autour de la tour (m, hors colliders)
+    guardPatrolRadius: 11, // ronde des gardes, rayon plus grand (m)
+    aggroRadius: 28,       // le boss/gardes attaquent quand le joueur approche à moins de ça (m)
+    calmRadius: 80,        // au-delà, ils se calment et reprennent leur ronde (m)
+    markerColor: 0xff4040, // losange ROUGE au-dessus du boss (final : pas doré)
+    markerHeight: 2.7,     // hauteur du losange au-dessus du boss (m)
+    duskTime: 0.82,        // timeOfDay imposé au départ (crépuscule : finale dramatique)
+    heliTriggerDist: 150,  // l'hélico de contrebande décolle quand le joueur approche de la tour (m)
+    heliColors: {          // livrée contrebande : fuselage rouge sang, bande noire
+      body: 0x8a1a1a,
+      dark: 0x1a1a1f,
+      glass: 0x9fc8e8,
+      stripe: 0x1a1a1f,
+      rotor: 0x222228,
+      skid: 0x333338,
+      beacon: 0xffa020,
+    },
+    doneTimer: 12,         // durée du bandeau de succès final (s)
+  },
   house: {
     price: 10000,          // prix de la maison achetable (€)
     minDistance: 25,       // petite maison entre 25 et 140 m du spawn (hors boutique)

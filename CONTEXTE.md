@@ -42,7 +42,8 @@ src/vehicles/         Car (pick-up), Boat (voilier/moteur/jetski), Helicopter (c
 src/npc/              Npc (civils + policiers), GltfModels (personnages GLB)
 src/missions/         MissionBarDuPort (mission 1 : filature du docker), MissionCaisse
                       (mission 2 : caisses de la côte sud + contrebandiers), MissionPoursuite (mission 3 : course-poursuite du camion),
-                      MissionInterception (mission 4 : interception en mer), MissionHeli (livraison hélico)
+                      MissionInterception (mission 4 : interception en mer), MissionFinale (mission 5/épilogue : assaut de la Tour),
+                      MissionHeli (livraison hélico)
 src/minigames/        TennisGame (mini-jeu tennis : PNJ, paire, balles, swings)
 src/ui/               Hud (texte d'état, mini-carte, boussole, overlays)
 src/utils/            Input, TouchControls, Collisions, Combat, Humanoid, Outline,
@@ -97,8 +98,20 @@ public/music/         musique de fond + CREDITS.txt (servie telle quelle par Vit
   après 150 s) et longe la côte avant de mettre le cap au large ; le couler (éperonnage -2 PV
   seulement en fonçant, balles/roquettes en drive-by depuis le jetski en FPS) avant la fin de la
   route ; succès = +1500 €, échec = retour chez Fernand. Cheats (annulent les missions précédentes) :
-  "filature" (valide la 1), "caisses" (valide les 1+2), "poursuite" (valide les 1 à 3) — tapés au
-  clavier ou filature()/caisses()/poursuite() en console
+  "filature" (valide la 1), "caisses" (valide les 1+2), "poursuite" (valide les 1 à 3),
+  "interception" (valide les 1 à 4 -> épilogue) — tapés au clavier ou
+  filature()/caisses()/poursuite()/interception() en console
+- **Mission 5 « Le Maquis de la Tour » (ÉPILOGUE)** (après la mission 4) : Marius le Maquis,
+  patron du réseau (50 PV, tout de noir vêtu, losange ROUGE au-dessus), tient la Tour de la Marine
+  au sommet de l'île avec 2 gardes (rondes autour de la tour, aggro < 28 m, calme > 80 m) ;
+  assaut au crépuscule (timeOfDay imposé) ; quand le joueur approche de la tour (< 150 m), un
+  HÉLICOPTÈRE DE CONTREBANDE (PoliceHelicopter livrée rouge/noir, piloté par la mission) décolle
+  et l'attaque, et repart après le délai de redéploiement tant que Marius tient ; abattable au
+  revolver et à la roquette ; succès (boss à terre) = +2500 €, bandeau épilogue. Cheat "marius"
+  (ou marius() en console) force la fin de l'épilogue
+- **Générique de fin** (#credits dans index.html, piloté par Hud) : s'affiche une fois l'épilogue
+  terminé (mission 5 done, bandeau de victoire retombé) et y reste ; aucun lien avec la maison
+  achetée (un restart le retire)
 - **Boutique** (grande maison au toit JAUNE PASTIS, porte dans le mur, plafond beige) :
   intérieur aménagé (sol aplani + parquet, comptoir bloquant, articles exposés au mur du fond :
   gilet pare-balles + bazooka) ; PNJ vendeur au FOND, face à la porte ;

@@ -75,13 +75,15 @@ export function buildHeliMesh(c) {
 
 export class PoliceHelicopter {
 
-  constructor(scene, ground) {
+  constructor(scene, ground, colors = null) {
     this.scene = scene;
     this.ground = ground; // sol (terrain + pontons), interface heightAt/size
     this.isHelicopter = true; // cible reconnue par Game/Player (pas un PNJ)
     this.maxHp = CONFIG.policeHeli.hp;
     this.hp = this.maxHp;
     this.state = 'inactive'; // 'inactive' | 'active' | 'falling' | 'burning'
+    this.hitRadius = CONFIG.policeHeli.targetRadius; // rayon de la cible "balle/roquette"
+    this.livery = colors; // livrée personnalisée (ex. hélico de contrebande de la mission 5)
     this.pos = { x: 0, y: 0, z: 0 };
     this.vy = 0;
     this.yaw = 0;
@@ -100,7 +102,7 @@ export class PoliceHelicopter {
 
   buildMesh() {
     const h = CONFIG.policeHeli;
-    const built = buildHeliMesh(h.colors); // mesh partagé (fuselage + rotor + gyrophare)
+    const built = buildHeliMesh(this.livery || h.colors); // livrée (police ou contrebande)
     const g = built.group;
     this.rotor = built.rotor;
     this.beacon = built.beacon;

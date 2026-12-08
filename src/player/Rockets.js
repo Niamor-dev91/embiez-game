@@ -7,8 +7,8 @@ import { resolveCollisions } from '../utils/Collisions.js';
 import { damageVehicle } from '../vehicles/VehicleHealth.js';
 
 // Roquettes du bazooka : tir depuis la caméra, vol, impacts et explosion
-// (15 dégâts aux PNJ / véhicules / hélico de police dans le rayon), particules
-// + flash lumineux. Alerte la police si un PNJ est touché.
+// (15 dégâts aux PNJ / véhicules / hélicos — police et contrebande — dans le
+// rayon), particules + flash lumineux. Alerte la police si un PNJ est touché.
 
 export class Rockets {
   constructor(game) {
@@ -17,6 +17,14 @@ export class Rockets {
     this.fx = null;        // pool de particules d'explosion (créé à la volée)
     this.lightT = 0;       // temps restant de flash lumineux d'explosion
     this.pos = null;       // position de la dernière explosion
+  }
+
+  // Hélicoptères ciblables par les roquettes : celui de police + celui de
+  // contrebande de la mission 5 (déclenché), s'il existe
+  targetHelis(game) {
+    const list = [game.heli];
+    if (game.mission5 && game.mission5.heli) list.push(game.mission5.heli);
+    return list.filter(Boolean);
   }
 
   // Lance une roquette depuis la caméra, dans la direction du tir
@@ -83,8 +91,12 @@ export class Rockets {
           if (Math.hypot(v.pos.x - p.x, v.pos.y + 0.9 - p.y, v.pos.z - p.z) < (v.hitRadius || 2) + 0.3) { boom = true; break; }
         }
       }
-      if (!boom && game.heli.state === 'active' && game.heli.hp > 0
-        && Math.hypot(game.heli.pos.x - p.x, game.heli.pos.y - p.y, game.heli.pos.z - p.z) < CONFIG.policeHeli.targetRadius + 0.5) boom = true;
+      if (!boom) { // hélicoptères (police + contrebande de la mission 5)
+        for (const h of this.targetHelis(game)) {
+          if (h.state === 'active' && h.hp > 0
+            && Math.hypot(h.pos.x - p.x, h.pos.y - p.y, h.pos.z - p.z) < CONFIG.policeHeli.targetRadius + 0.5) { boom = true; break; }
+        }
+      }
       if (boom) {
         this.explode(p.x, p.y, p.z);
         game.scene.remove(r.mesh);
@@ -113,10 +125,12 @@ export class Rockets {
         damageVehicle(v, b.damage, game); // -15 PV au véhicule
       }
     }
-    if (game.heli.state === 'active' && game.heli.hp > 0
-      && Math.hypot(game.heli.pos.x - x, game.heli.pos.y - y, game.heli.pos.z - z) < b.explosionRadius + CONFIG.policeHeli.targetRadius) {
-      game.heli.takeDamage(b.damage);
-      hitNpc = true;
+    for (const h of this.targetHelis(game)) { // hélicos : police + contrebande (mission 5)
+      if (h.state === 'active' && h.hp > 0
+        && Math.hypot(h.pos.x - x, h.pos.y - y, h.pos.z - z) < b.explosionRadius + CONFIG.policeHeli.targetRadius) {
+        h.takeDamage(b.damage);
+        if (h === game.heli) hitNpc = true; // tirer sur l'hélico de POLICE : "recherché" (pas celui de contrebande)
+      }
     }
     if (hitNpc) { // toucher un PNJ alerte les policiers -> le joueur devient recherché
       for (const n of game.npcs) if (n.isPolice) n.alerted = true;

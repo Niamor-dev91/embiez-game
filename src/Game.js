@@ -36,6 +36,7 @@ import { MissionBarDuPort } from './missions/MissionBarDuPort.js';
 import { MissionCaisse } from './missions/MissionCaisse.js';
 import { MissionPoursuite } from './missions/MissionPoursuite.js';
 import { MissionInterception } from './missions/MissionInterception.js';
+import { MissionFinale } from './missions/MissionFinale.js';
 import { Clouds } from './world/Clouds.js';
 import { DayNight } from './world/DayNight.js';
 
@@ -95,11 +96,21 @@ export class Game {
         this.applyPoursuiteCheat();
         this.cheatBuffer = '';
       }
+      if (this.cheatBuffer === 'interception') { // cheat : valider les missions 1 à 4
+        this.applyInterceptionCheat();
+        this.cheatBuffer = '';
+      }
+      if (this.cheatBuffer === 'marius') { // cheat : forcer la fin de l'épilogue
+        this.applyMariusCheat();
+        this.cheatBuffer = '';
+      }
     });
     window.moula = () => this.applyMoulaCheat(); // console : moula()
     window.filature = () => this.applyFilatureCheat(); // console : filature() = mission 1 validée
     window.caisses = () => this.applyCaissesCheat(); // console : caisses() = missions 1+2 validées
     window.poursuite = () => this.applyPoursuiteCheat(); // console : poursuite() = missions 1+2+3 validées
+    window.interception = () => this.applyInterceptionCheat(); // console : interception() = missions 1 à 4 validées
+    window.marius = () => this.applyMariusCheat(); // console : marius() = épilogue validé
     window.pos = () => this.pos(); // console : pos() -> position courante {x, y, z, yaw, vehicle}
     this.inChapel = false;    // joueur dans la chapelle Sainte-Cécile
     this.wasInChapel = false; // pour détecter l'entrée (soin des PV)
@@ -313,6 +324,9 @@ export class Game {
     this.mission4 = new MissionInterception(this);
     this.mission3.next = this.mission4;
     this.mission4.prev = this.mission3;
+    this.mission5 = new MissionFinale(this); // épilogue à la Tour de la Marine
+    this.mission4.next = this.mission5;
+    this.mission5.prev = this.mission4;
 
     // Lumière partagée pour les véhicules en feu (placée sur l'épave par updateVehicleFx)
     this.fireLight = new THREE.PointLight(0xff6622, 0, 16, 1.4);
@@ -582,6 +596,7 @@ export class Game {
     if (this.mission2) this.mission2.reset(); // mission 2 : caisses re-cachées
     if (this.mission3) this.mission3.reset(); // mission 3 : camion retiré
     if (this.mission4) this.mission4.reset(); // mission 4 : bateau de contrebande retiré
+    if (this.mission5) this.mission5.reset(); // mission 5 : boss, gardes et hélico retirés
     this.missionHeliCtl.reset(); // nouveau client île + mission réarmée
     // Maison reverrouillée (porte fermée) après un restart
     if (this.house) this.house.relock();
@@ -635,9 +650,28 @@ export class Game {
     this.noticeTimer = 6;
   }
 
+  // Cheat "interception" : valide les missions 1 à 4 (sans la prime) — test
+  // rapide de l'épilogue. Les missions précédentes en cours sont annulées.
+  applyInterceptionCheat() {
+    if (!this.mission4) return;
+    for (const m of [this.mission1, this.mission2, this.mission3]) {
+      if (m && m.state !== 'done') m.forceDone();
+    }
+    this.mission4.forceDone();
+    this.notice = 'Cheat : missions 1 à 4 validées ! L\'ÉPILOGUE t\'attend chez Fernand. 👑';
+    this.noticeTimer = 6;
+  }
+
+  // Cheat "marius" : force la fin de l'épilogue (mission 5 validée, sans la prime)
+  applyMariusCheat() {
+    if (!this.mission5) return;
+    if (this.mission5.state !== 'done') this.mission5.forceDone();
+    this.notice = 'Cheat : épilogue validé — Marius est tombé sans combattre. 🎉';
+    this.noticeTimer = 6;
+  }
+
   // --- Maison achetable (cf. src/world/BuyableHouse.js) : délégués ---
   buyHouse() { if (this.house) this.house.buy(); }
-  playerInOwnedHouse() { return this.house ? this.house.playerInside() : false; }
 
   // Repères à dessiner sur la mini-carte (cf. src/ui/Hud.js) : les caisses
   // restantes de la mission 2 (points dorés) + le dépôt quand tout est ramassé
@@ -660,6 +694,13 @@ export class Game {
       pins.push({ x: this.mission4.boat.pos.x, z: this.mission4.boat.pos.z, color: '#ff5040' }); // contrebande
       if (!this.mission4.departed) { // ancre : point d'attente du bateau (anneau doré)
         pins.push({ x: this.mission4.anchor.x, z: this.mission4.anchor.z, color: '#ffd84a', ring: true });
+      }
+    }
+    if (this.mission5 && this.mission5.state === 'active') {
+      // Épilogue : la tour (anneau rouge) et le boss s'il est vivant (point rouge)
+      pins.push({ x: CONFIG.tower.x, z: CONFIG.tower.z, color: '#ff4040', ring: true });
+      if (this.mission5.boss && this.mission5.boss.hp > 0) {
+        pins.push({ x: this.mission5.boss.group.position.x, z: this.mission5.boss.group.position.z, color: '#ff2020' });
       }
     }
     return pins;
@@ -829,7 +870,11 @@ export class Game {
           this.fireCooldown = CONFIG.weapon.revolver.cooldown;
           // À bord (jetski), on ne se tire pas dessus soi-même
           const targets = this.vehicles.filter((v) => v !== this.vehicle);
-          const target = this.player.shoot(this.npcs, this.camera, this.heli, targets,
+          // Cibles "hélico" : celui de police + celui de contrebande de la
+          // mission 5 (déclenché) — le tir hitscan prend un tableau
+          const helis = [this.heli, this.mission5 && this.mission5.heliOut ? this.mission5.heli : null]
+            .filter(Boolean);
+          const target = this.player.shoot(this.npcs, this.camera, helis, targets,
             (v) => damageVehicle(v, 1, this)); // chaque balle = -1 PV au véhicule touché
           if (target && !target.isHelicopter) {
             if (target.isBandit) {
@@ -986,6 +1031,7 @@ export class Game {
       this.mission2.update(delta); // mission 2 : fouiller la cache de la côte sud
       this.mission3.update(delta); // mission 3 : course-poursuite du camion de pastis
       this.mission4.update(delta); // mission 4 : interception en mer du bateau de contrebande
+      this.mission5.update(delta); // mission 5 : épilogue, assaut de la Tour de la Marine
       this.playerCamera.update(delta);
     }
     // Les voitures de circulation avancent dans TOUS les modes (même debug F8)

@@ -43,9 +43,10 @@ export class Player {
     this.group = this.humanoid.group;
   }
 
-  // Tir hitscan depuis la caméra vers l'avant ; cibles = PNJ + hélicoptère de
-  // police s'il est actif + véhicules (chaque balle leur enlève 1 PV via
-  // onVehicleHit). Renvoie la cible touchée (PNJ ou hélico), ou null.
+  // Tir hitscan depuis la caméra vers l'avant ; cibles = PNJ + hélicoptère(s)
+  // (de police et/ou de contrebande — heli = instance ou tableau) + véhicules
+  // (chaque balle leur enlève 1 PV via onVehicleHit). Renvoie la cible touchée
+  // (PNJ ou hélico), ou null.
   shoot(npcs, camera, heli = null, vehicles = null, onVehicleHit = null) {
     const c = CONFIG.combat;
     const origin = camera.position;
@@ -56,10 +57,12 @@ export class Player {
         npc: n,
         pos: { x: n.group.position.x, y: n.group.position.y + 1.0, z: n.group.position.z },
       }));
-    if (heli && heli.hp > 0 && heli.state === 'active') {
+    const helis = Array.isArray(heli) ? heli : (heli ? [heli] : []);
+    for (const hl of helis) {
+      if (!hl || hl.hp <= 0 || hl.state !== 'active') continue;
       targets.push({
-        heli,
-        pos: { x: heli.pos.x, y: heli.pos.y, z: heli.pos.z },
+        heli: hl,
+        pos: { x: hl.pos.x, y: hl.pos.y, z: hl.pos.z },
         radius: CONFIG.policeHeli.targetRadius,
       });
     }
