@@ -27,6 +27,8 @@ import { DolphinPod } from './world/Dolphins.js';
 
 import { PoliceHelicopter } from './vehicles/PoliceHelicopter.js';
 import { MissionBarDuPort } from './missions/MissionBarDuPort.js';
+import { Clouds } from './world/Clouds.js';
+import { DayNight } from './world/DayNight.js';
 
 import { Helicopter, findHilltop } from './vehicles/Helicopter.js';
 import { DebugCamera } from './utils/DebugCamera.js';
@@ -38,7 +40,6 @@ import { setJetskiPose, addRacket } from './utils/Humanoid.js';
 import { addOutline } from './utils/Outline.js';
 import { Pickups } from './world/Pickups.js';
 import { TouchControls } from './utils/TouchControls.js';
-import { mulberry32 } from './utils/random.js';
 
 import { Sound } from './utils/Sound.js';
 
@@ -95,8 +96,6 @@ export class Game {
     this.notice = '';    // message temporaire (pickup ramassé...)
     this.noticeTimer = 0;
     this.fishing = new Fishing(); // mini-jeu pêche (bateau à moteur)
-    this.timeOfDay = 0.3; // 0..1, 0.25 = midi ; on démarre en journée
-    this.isNight = false;
 
     this.initRenderer();
     this.initScene();
@@ -143,108 +142,17 @@ export class Game {
       CONFIG.sky.fogFar
     );
 
-    // Lumières simples (réfs gardées pour le cycle jour/nuit)
-    this.ambient = new THREE.AmbientLight(0xffffff, 0.8);
-    this.sun = new THREE.DirectionalLight(0xffffff, 1.0);
-    this.sun.position.set(50, 100, 30);
-    this.scene.add(this.ambient, this.sun);
+    // Cycle jour/nuit : lumières globales + soleil/lune/étoiles (cf. DayNight)
+    this.dayNight = new DayNight(this);
+    this.dayNight.setup(this.scene);
 
-    // Corps célestes visibles : soleil (jour) et lune (nuit) font un parcours
-    // Est -> Ouest dans le ciel (x = est, le sud est +Z) ; étoiles la nuit.
-    const R = 800;
-    this.sunMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(40, 16, 16),
-      new THREE.MeshBasicMaterial({ color: 0xffdd44, fog: false })
-    );
-    this.moonMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(26, 16, 16),
-      new THREE.MeshBasicMaterial({ color: 0xd8e4ff, fog: false })
-    );
-    this.sunMesh.position.set(R, 0, 0.35 * R);
-    this.moonMesh.position.set(-R, 0, 0.35 * R);
-    this.scene.add(this.sunMesh, this.moonMesh);
-
-    // Étoiles : points aléatoires sur la voûte céleste, visibles la nuit
-    const rand = mulberry32(99);
-    const starPos = [];
-    for (let i = 0; i < 400; i++) {
-      // direction aléatoire sur l'hémisphère supérieur
-      const u = rand() * 2 - 1;
-      const ph = rand() * Math.PI * 2;
-      const r = Math.sqrt(1 - u * u);
-      starPos.push(Math.cos(ph) * r * 900, Math.abs(u) * 900, Math.sin(ph) * r * 900);
-    }
-    const starGeo = new THREE.BufferGeometry();
-    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
-    this.stars = new THREE.Points(starGeo, new THREE.PointsMaterial({
-      color: 0xffffff, size: 2.2, sizeAttenuation: false,
-      transparent: true, opacity: 0, fog: false, depthWrite: false,
-    }));
-    this.scene.add(this.stars);
-    this.initClouds(); // petits nuages animés dans le ciel
+    this.clouds = new Clouds(this.scene); // petits nuages animés dans le ciel
   }
 
-  // --- Nuages : petits groupes de sphères aplaties blanches qui apparaissent,
-  // grossissent, dérivent avec le vent, rétrécissent puis disparaissent ---
-  initClouds() {
-    const rand = mulberry32(1234);
-    const c = CONFIG.sky.clouds;
-    const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.92 });
-    this.clouds = [];
-    for (let i = 0; i < c.count; i++) {
-      const g = new THREE.Group();
-      const n = 3 + Math.floor(rand() * 3); // 3 à 5 "boules" par nuage
-      for (let b = 0; b < n; b++) {
-        const r = 8 + rand() * 10;
-        const puff = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), mat);
-        puff.position.set((b - (n - 1) / 2) * r * 0.9, rand() * 4, (rand() - 0.5) * r * 0.8);
-        puff.scale.y = 0.55; // aplati en galette
-        g.add(puff);
-      }
-      g.position.set(
-        (rand() * 2 - 1) * c.spread,
-        c.minAltitude + rand() * (c.maxAltitude - c.minAltitude),
-        (rand() * 2 - 1) * c.spread
-      );
-      this.scene.add(g);
-      this.clouds.push({
-        group: g,
-        rand,
-        t: 0,
-        delay: c.maxDelay * rand(), // attente avant l'apparition
-        period: c.minPeriod + rand() * (c.maxPeriod - c.minPeriod), // durée du cycle
-        maxScale: 0.7 + rand() * 0.7,
-      });
-    }
-  }
-
-  updateClouds(delta) {
-    const c = CONFIG.sky.clouds;
-    for (const cl of this.clouds) {
-      cl.t += delta;
-      let s = 0; // échelle courante (0 = disparu)
-      if (cl.t > cl.delay) {
-        const u = (cl.t - cl.delay) / cl.period; // 0..1 dans le cycle
-        if (u >= 1) {
-          // disparu : on le téléporte ailleurs et on relance un cycle après un délai
-          cl.t = 0;
-          cl.delay = c.maxDelay * cl.rand();
-          cl.group.position.set(
-            (cl.rand() * 2 - 1) * c.spread,
-            c.minAltitude + cl.rand() * (c.maxAltitude - c.minAltitude),
-            (cl.rand() * 2 - 1) * c.spread
-          );
-        } else if (u < 0.25) s = u / 0.25;      // grossit
-        else if (u > 0.75) s = (1 - u) / 0.25;  // rétrécit
-        else s = 1;                             // taille maxi
-      }
-      const sc = s * cl.maxScale;
-      cl.group.visible = sc > 0.02;
-      cl.group.scale.set(sc, sc, sc);
-      cl.group.position.x += c.windSpeed * delta; // dérive lente
-      if (cl.group.position.x > c.spread + 200) cl.group.position.x = -c.spread - 200; // reboucle
-    }
-  }
+  // Heure du monde (0..1, 0.25 = midi) et nuit : portées par le cycle jour/nuit
+  get timeOfDay() { return this.dayNight.timeOfDay; }
+  set timeOfDay(v) { this.dayNight.timeOfDay = v; }
+  get isNight() { return this.dayNight.isNight; }
 
   initCamera() {
     const c = CONFIG.camera;
@@ -1347,70 +1255,11 @@ export class Game {
     return out;
   }
 
-  // --- Cycle jour/nuit : 12 min de soleil puis 12 min de lune ---
-  updateDayNight(delta) {
-    const d = CONFIG.dayNight;
-    const cycle = (d.dayMinutes + d.nightMinutes) * 60; // 24 min
-    this.timeOfDay = (this.timeOfDay + delta / cycle) % 1;
-    // Le jour va de dayStartHour (8h, lever à l'Est) à +12h (20h, coucher à l'Ouest)
-    const dayStart = CONFIG.dayNight.dayStartHour / 24;
-    const a = ((((this.timeOfDay - dayStart) % 1) + 1) % 1) * Math.PI * 2; // 0 au lever, π au coucher
-    const sunH = Math.sin(a); // > 0 le jour (8h..20h), < 0 la nuit
-    // facteur jour 0..1, PROGRESSIF au lever/coucher (smoothstep)
-    const tf = Math.max(0, Math.min(1, (sunH + 0.2) / 0.5));
-    const dayF = tf * tf * (3 - 2 * tf);
-    this.isNight = sunH < 0;
-
-    // Ciel + brouillard
-    const sky = new THREE.Color(d.skyNight).lerp(new THREE.Color(d.skyDay), dayF);
-    this.scene.background = sky;
-    this.scene.fog.color.copy(sky);
-    // Mer
-    this.sea.mesh.material.color.set(d.seaNight).lerp(new THREE.Color(CONFIG.sea.color), dayF);
-    // Soleil VISIBLE le jour : parcours Est (+X) -> Ouest (-X) via le sud (+Z).
-    // Arc tel que : 8h = horizon Est, 12h = zénith, 20h = horizon Ouest.
-    const R = 800;
-    const p = CONFIG.dayNight.sunArcPower;
-    const u = Math.max(0, Math.min(1, a / Math.PI)); // 0 au lever, 1 au coucher
-    const thDay = Math.PI * Math.pow(u, p);
-    this.sunMesh.position.set(Math.cos(thDay) * R, Math.sin(thDay) * R, 0.35 * R);
-    this.sunMesh.visible = sunH > -0.05;
-    // Lune VISIBLE la nuit : même parcours Est -> Ouest (nuit de 20h à 8h)
-    const v = Math.max(0, Math.min(1, (a - Math.PI) / Math.PI));
-    const thNight = Math.PI * Math.pow(v, p);
-    this.moonMesh.position.set(Math.cos(thNight) * R, Math.sin(thNight) * R, 0.35 * R);
-    // Même marge négative que le soleil (sunH > -0.05) : sinon, au lever/coucher,
-    // la lune (position clampée à l'horizon pendant la journée, y=0) reste
-    // visible un moment -> demi-disque blanc sur l'horizon.
-    this.moonMesh.visible = sunH < -0.05;
-    // Étoiles la nuit (opacité progressive)
-    const starO = Math.max(0, Math.min(1, -sunH / 0.25));
-    this.stars.material.opacity = starO;
-    this.stars.visible = starO > 0.02;
-
-    // Lumière directionnelle : suit le soleil le jour, la lune la nuit (progressif)
-    if (sunH >= 0) {
-      this.sun.position.copy(this.sunMesh.position).multiplyScalar(0.2);
-      this.sun.color.set(d.sunDay);
-      this.sun.intensity = d.sunDayIntensity * (0.15 + 0.85 * dayF);
-    } else {
-      this.sun.position.copy(this.moonMesh.position).multiplyScalar(0.2);
-      this.sun.color.set(d.sunNight);
-      this.sun.intensity = d.sunNightIntensity * (1 - dayF);
-    }
-    this.ambient.intensity = d.ambientNight + (d.ambientDay - d.ambientNight) * dayF;
-    // Phares des voitures allumés la nuit + 1 fenêtre sur 5 allumée dans les bâtiments
-    if (this.car.setHeadlights) this.car.setHeadlights(this.isNight);
-    for (const tc of this.traffic) if (tc.setHeadlights) tc.setHeadlights(this.isNight);
-    if (this.heli.setSearchlight) this.heli.setSearchlight(this.isNight && this.heli.state === 'active');
-    this.buildings.setWindowsLit(this.isNight);
-  }
-
   // --- Mises à jour ---
 
   update(delta) {
-    this.updateDayNight(delta);
-    this.updateClouds(delta); // cycle de vie des nuages
+    this.dayNight.update(delta);   // cycle jour/nuit (ciel, lumières, phares)
+    this.clouds.update(delta);     // cycle de vie des nuages
     for (const h of this.horses) h.update(delta); // chevaux dans le champ
     for (const b of this.birds) b.update(delta, this.player.group.position); // goélands, pigeons, cormorans
     for (const p of this.pets) p.update(delta, this.player.group.position); // chats et chiens
