@@ -5,6 +5,7 @@ import { Boat } from '../vehicles/Boat.js';
 import { damageVehicle, updateVehicleFx } from '../vehicles/VehicleHealth.js';
 import { resolveCircleVsCircle } from '../utils/Collisions.js';
 import { addOutline } from '../utils/Outline.js';
+import { createHumanoid, setWalkAnimation, addGun } from '../utils/Humanoid.js';
 
 // Mission 4 "Interception en mer" : après la mission 3, Fernand apprend qu'un
 // bateau de contrebande charge au large de la côte sud avant de livrer sa
@@ -18,6 +19,11 @@ import { addOutline } from '../utils/Outline.js';
 //   g.boats : il n'obéit pas au clavier). Il est ajouté aux cibles "vehicles"
 //   de Game (balles/roquettes) et updateVehicleFx est appelé ici (fumée, feu,
 //   naufrage automatiques à 0 PV). noBoard : on ne peut pas l'embarquer.
+// - Un contrebandier ARMÉ est posté à la poupe (humanoïde enfant du groupe du
+//   bateau : il suit la coque sans physique) : il pivote vers le joueur et
+//   tire dès qu'il est à portée (le véhicule du joueur encaisse les balles,
+//   le personnage est protégé à bord). Non ciblable individuellement : il
+//   coule avec le bateau.
 // - Phase "attente" : il flotte à anchorOffshore au large de la côte sud et
 //   appareille quand le joueur approche à moins de waitRadius (ou après
 //   graceTime, pour ne jamais bloquer un joueur lent).
@@ -56,6 +62,11 @@ export class MissionInterception {
     this.pathLen = 0;
     this.pathIndex = 0;
     this.traveled = 0;    // distance parcourue depuis le départ (m)
+    this.gunner = null;   // contrebandier armé à la poupe (humanoïde enfant du bateau)
+    this.gunTracer = null;  // trace de tir du contrebandier (ligne, scène)
+    this.gunTimer = 0;    // cadence de tir du contrebandier
+    this.tracerTimer = 0; // durée d'affichage de la trace
+    this.gunnerShots = 0; // nb de tirs tirés (test e2e)
     this.el = null;       // bandeau #mission (partagé)
 
     this.buildRoute();
@@ -151,6 +162,7 @@ export class MissionInterception {
     this.boat.hp = cfg.boatHp; // plus de PV qu'un véhicule normal (24 : il encaisse)
     const t = this.path[0];
     this.boat.group.rotation.y = Math.atan2(t.x - this.anchor.x, t.z - this.anchor.z);
+    this.spawnGunner();
     this.marker = goldDiamond(0.38, cfg.markerColor);
     this.marker.visible = true;
     g.scene.add(this.marker);
@@ -200,6 +212,67 @@ export class MissionInterception {
     }
   }
 
+  // Contrebandier armé posté à la poupe, entre les 2 sièges (enfant du groupe
+  // du bateau : il suit la coque sans physique). Il pivote vers le joueur dans
+  // updateGunner. Le pont teck est à y ≈ 0,95 au niveau de la poupe (yDeck).
+  spawnGunner() {
+    const g = this.game, cfg = this.cfg;
+    const hum = createHumanoid(cfg.gunnerColors);
+    setWalkAnimation(hum, 0, 0); // debout, immobile
+    addGun(hum, CONFIG.combat.gunColor);
+    hum.group.position.set(0, 0.98, -2.3); // pont de la poupe, entre les sièges
+    this.boat.group.add(hum.group);
+    this.gunner = hum;
+    this.gunTimer = 2; // petite latence avant la première rafale
+  }
+
+  // Le contrebandier vise le joueur et tire s'il est à portée. À bord d'un
+  // véhicule, c'est le véhicule qui encaisse (comme pour la police).
+  updateGunner(delta) {
+    const g = this.game, cfg = this.cfg, gr = this.gunner;
+    if (!gr || !g.player.alive) return;
+    const bp = this.boat.pos;
+    const pp = g.player.group.position;
+    const d = Math.hypot(pp.x - bp.x, pp.z - bp.z);
+    // pivot vers le joueur, dans le repère local du bateau
+    gr.group.rotation.y = Math.atan2(pp.x - bp.x, pp.z - bp.z) - this.boat.group.rotation.y;
+    this.gunTimer -= delta;
+    if (this.gunTimer > 0 || d >= cfg.gunnerRange) return;
+    this.gunTimer = cfg.gunnerFireInterval;
+    this.gunnerShots++;
+    if (g.sound) g.sound.shoot(0.6, d);
+    if (Math.random() < cfg.gunnerHitChance) {
+      const veh = g.player.vehicle;
+      if (veh) damageVehicle(veh, cfg.gunnerDamage);
+      else g.player.takeDamage(cfg.gunnerDamage);
+      this.showGunnerTracer(pp.x, pp.y + 1.0, pp.z);
+    } else {
+      // la balle tombe dans l'eau à côté
+      const ox = pp.x + (Math.random() - 0.5) * 8;
+      const oz = pp.z + (Math.random() - 0.5) * 8;
+      this.showGunnerTracer(ox, 0.2, oz);
+    }
+  }
+
+  // Trace jaune du fusil du contrebandier (comme l'hélicoptère de police)
+  showGunnerTracer(x, y, z) {
+    if (!this.gunTracer) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0], 3));
+      this.gunTracer = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xffe08a }));
+      this.gunTracer.visible = false;
+      this.gunTracer.frustumCulled = false;
+      this.game.scene.add(this.gunTracer);
+    }
+    const from = this.gunner.group.getWorldPosition(new THREE.Vector3());
+    const p = this.gunTracer.geometry.attributes.position;
+    p.setXYZ(0, from.x, from.y + 1.2, from.z);
+    p.setXYZ(1, x, y, z);
+    p.needsUpdate = true;
+    this.gunTracer.visible = true;
+    this.tracerTimer = 0.09;
+  }
+
   succeed() {
     const g = this.game;
     this.state = 'done';
@@ -222,7 +295,9 @@ export class MissionInterception {
 
   removeBoat() {
     const g = this.game;
-    if (this.boat) { g.scene.remove(this.boat.group); this.boat = null; }
+    if (this.boat) { g.scene.remove(this.boat.group); this.boat = null; } // le contrebandier coule avec le bateau
+    this.gunner = null;
+    if (this.gunTracer) { g.scene.remove(this.gunTracer); this.gunTracer = null; }
     if (this.marker) { g.scene.remove(this.marker); this.marker = null; }
   }
 
@@ -258,10 +333,16 @@ export class MissionInterception {
   update(delta) {
     const g = this.game, cfg = this.cfg;
     this.markT += delta;
+    // La trace de tir du contrebandier s'efface très vite
+    if (this.tracerTimer > 0) {
+      this.tracerTimer -= delta;
+      if (this.tracerTimer <= 0 && this.gunTracer) this.gunTracer.visible = false;
+    }
     if (this.state === 'active') {
       if (!this.boat) { this.fail(); return; } // sécurité (ne doit pas arriver)
       const b = this.boat;
       if (!b.dead) {
+        this.updateGunner(delta); // le contrebandier riposte tant que le bateau flotte
         if (!this.departed) {
           // En attente : il "charge" au large ; appareille si le joueur approche
           this.waitTimer -= delta;

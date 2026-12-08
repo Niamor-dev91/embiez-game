@@ -421,6 +421,11 @@ export const CONFIG = {
     ringStep: Math.PI / 12, // 15° entre deux points de l'arc côtier
     arc: Math.PI / 2,      // 90° de côte à longer avant le cap au large
     offshorePath: 18,      // la route longe le trait de côte à cette distance (m)
+    gunnerFireInterval: 1.5, // cadence de tir du contrebandier embarqué (s)
+    gunnerRange: 60,       // portée de tir du contrebandier embarqué (m)
+    gunnerHitChance: 0.3,  // probabilité de toucher le joueur par tir
+    gunnerDamage: 1,       // dégâts d'un tir (véhicule du joueur prioritaire)
+    gunnerColors: { body: 0x4a3a2a, head: 0xd8a880, legs: 0x2a2a2a, arms: 0x4a3a2a, hair: 0x1a1a1a }, // like contrebandier (mission 2)
   },
   // --- Mission 5 « Le Maquis de la Tour » (épilogue, après la mission 4) ---
   mission5: {
@@ -455,17 +460,27 @@ export const CONFIG = {
     minDistance: 25,       // petite maison entre 25 et 140 m du spawn (hors boutique)
     maxDistance: 140,
     maxArea: 800,          // "petite" maison : surface max (m²)
-    interactDistance: 4,   // E près de l'icône = acheter la maison ; près du voisin = parler
+    interactDistance: 4,   // E près de l'icône = acheter la maison
     iconColor: 0x2fa84a,   // petite maison VERTE dessinée sur l'icône devant la maison
     iconHeight: 1.7,       // hauteur de l'icône au-dessus du sol (m)
-    npcDistance: 8,        // le PNJ voisin est à ~8 m de la maison, côté spawn
     doorWidth: 1.2,
     doorHeight: 2.2,
     wallThickness: 0.35,
     doorColor: 0x6a4a2a,
     doorOffset: 0,
     ceilColor: 0xf2e3c2,   // plafond beige à l'intérieur (comme la boutique)
-    neighborText: "Psst... on m'a dit qu'un hélicoptère de livraison de pastis est caché dans la forêt ! 🚁🍾",
+    parquetBase: 0x9a7040, // sol intérieur : ton bois principal du parquet (comme la boutique)
+    parquetJoint: 0x5a3e20, // joints des lattes de parquet
+    interior: {            // mobilier posé dans la maison achetable
+      bedFrame: 0x6a4a2a,  // cadre du lit (bois)
+      mattress: 0xf2efe6,  // matelas
+      pillow: 0xffffff,    // oreiller
+      blanket: 0x3a6a8a,   // couverture
+      ceramic: 0xf4f4f4,   // lavabo (céramique blanche)
+      tray: 0xd8d8d8,      // receveur de douche
+      glass: 0xbfe0ea,     // parois vitrées de la douche
+      chrome: 0xb8bcc2,    // robinetterie / pommeau
+    },
   },
   animals: {
     count: 3,          // chevaux dans le champ

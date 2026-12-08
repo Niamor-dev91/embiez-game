@@ -178,11 +178,6 @@ export class Hud {
           if (idd < CONFIG.house.interactDistance && !this.game.house.owned) {
             txt += '   |   E : acheter la maison 🏠 (' + CONFIG.house.price + ' €)';
           }
-          const np = this.game.house.neighbor.group.position;
-          const ndd = Math.hypot(this.game.player.group.position.x - np.x, this.game.player.group.position.z - np.z);
-          if (ndd < CONFIG.house.interactDistance) {
-            txt += '   |   E : parler au voisin 🗣';
-          }
         }
         if (this.game.mission1) {
           const p = this.game.mission1.hudPrompt(); // E : parler à Fernand (à côté de lui)

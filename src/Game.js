@@ -418,10 +418,9 @@ export class Game {
   // Grille spatiale (cellules de 3 m) pour ne tester que les voisins
   // (200+ PNJ -> O(n) au lieu de O(n²)).
   resolveNpcCollisions() {
-    // tous les PNJ visibles, y compris ceux en attente (client hélico, vendeur, voisin)
+    // tous les PNJ visibles, y compris ceux en attente (client hélico, vendeur)
     const npcs = [...this.npcs];
     if (this.shop) npcs.push(this.shop.keeper);
-    if (this.house) npcs.push(this.house.neighbor);
     if (this.mission1) {
       npcs.push(this.mission1.fernand); // Fernand ne traverse personne (et vice versa)
       if (this.mission1.docker) npcs.push(this.mission1.docker); // docker séparé des passants
@@ -1059,18 +1058,11 @@ export class Game {
       this.buyArmor();
       return;
     }
-    // Maison achetable : E près de l'icône = acheter ; près du voisin = parler
+    // Maison achetable : E près de l'icône = acheter
     if (this.house) {
       const ip = this.house.icon.position;
       const idd = Math.hypot(this.player.group.position.x - ip.x, this.player.group.position.z - ip.z);
-      const np = this.house.neighbor.group.position;
-      const ndd = Math.hypot(this.player.group.position.x - np.x, this.player.group.position.z - np.z);
       if (idd < CONFIG.house.interactDistance) { this.buyHouse(); return; }
-      if (ndd < CONFIG.house.interactDistance) {
-        this.notice = CONFIG.house.neighborText;
-        this.noticeTimer = 6;
-        return;
-      }
     }
     // Véhicule le plus proche, s'il est assez proche (la cible de mission 4
     // n'est pas embarquable : noBoard)

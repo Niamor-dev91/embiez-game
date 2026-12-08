@@ -12,8 +12,9 @@ import { addOutline } from '../utils/Outline.js';
 // roquettes (T) près du vendeur, fiche d'achat tactile. Si pas assez d'€,
 // le vendeur renvoie vers les missions de Fernand (au bar du port).
 
-// Texture de parquet (lattes + joints) générée en canvas
-function parquetTexture(s) {
+// Texture de parquet (lattes + joints) générée en canvas (partagée avec la
+// maison achetable, cf. BuyableHouse.js)
+export function parquetTexture(s) {
   const cv = document.createElement('canvas');
   cv.width = cv.height = 256;
   const ctx = cv.getContext('2d');

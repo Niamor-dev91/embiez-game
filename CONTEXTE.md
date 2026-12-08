@@ -117,6 +117,15 @@ public/music/         musique de fond + CREDITS.txt (servie telle quelle par Vit
   gilet pare-balles + bazooka) ; PNJ vendeur au FOND, face à la porte ;
   E = gilet pare-balles 100 € -> 10 points de bouclier prioritaires sur les PV ;
   si pas assez d'€, le vendeur renvoie vers les missions de Fernand
+- **Maison achetable** (icône verte, 10 000 €, 25-140 m du spawn) : posée sur un plinthe aux
+  couleurs EXACTES des murs du bâtiment (palette OSM par type, plinthe + marches assorties à la
+  façade) + marches devant la porte (recette chapelle : plateformes Ground, AUCUN aplatissement
+  terrain -> routes/arbres/chapelle intacts) ; sol intérieur parfaitement plat (parquet) ;
+  mobilier : lit, lavabo, douche d'angle du fond (colliders) ; porte VERROUILLÉE avant achat ;
+  le PNJ voisin qui donnait l'indice hélico a été supprimé
+- **Mission 4, contrebandier embarqué** : un contrebandier armé posté à la poupe du bateau de
+  contrebande (enfant du groupe, non ciblable) pivote vers le joueur et tire à portée 60 m
+  (1 tir / 1,5 s, 30 % de toucher) ; à bord, le véhicule du joueur encaisse ; il coule avec le bateau
 - **Pickups** : 10 boîtes de munitions (remplies le stock) + 10 bouteilles de pastis (+PV),
   + 1 de chaque près du spawn
 - **Combat** : hitscan, policiers alertés, HUD "RECHERCHÉ", GAME OVER plein écran + R =
