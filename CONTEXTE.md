@@ -40,7 +40,7 @@ src/vehicles/         Car (pick-up), Boat (voilier/moteur/jetski), Helicopter (c
                       PoliceHelicopter, TrafficCar, TourTrain, VehicleHealth (PV/fumée/feu)
 src/npc/              Npc (civils + policiers), GltfModels (personnages GLB)
 src/missions/         MissionBarDuPort (mission 1 : filature du docker), MissionCaisse
-                      (mission 2 : caisses de la côte sud + contrebandiers), MissionLivraison
+                      (mission 2 : caisses de la côte sud + contrebandiers), MissionPoursuite (mission 3 : course-poursuite du camion), MissionLivraison
                       (livraison pastis voiturette), MissionHeli (livraison hélico)
 src/minigames/        TennisGame (mini-jeu tennis : PNJ, paire, balles, swings)
 src/ui/               Hud (texte d'état, mini-carte, boussole, overlays)
@@ -86,6 +86,11 @@ public/music/         musique de fond + CREDITS.txt (servie telle quelle par Vit
   armés qui patrouillent (aggro à 30 m, riposte, tirer sur eux ne rend pas "recherché") ;
   une fois les 5 ramassées, les rapporter au dépôt du port (cylindre doré) ; caisses et dépôt pointés sur la mini-carte ;
   succès = +750 €
+- **Mission 3 "Course-poursuite au petit jour"** (après la mission 2) : un camion de pastis
+  fonce vers la jetée du port (route réelle, camionnette framboise + losange doré + repères
+  mini-carte camion/jetée) ; le détruire (balles/roquettes/tampons) avant qu'il n'arrive ;
+  succès = +1000 €, échec = retour chez Fernand. Cheats : "filature" (valide la 1),
+  "caisses" (valide la 2) — tapés au clavier ou filature()/caisses() en console
 - **Mission "Livraison de pastis"** : entrer dans la voiture lance un chrono de 90 s pour
   rejoindre un PNJ client à 200-500 m sur la même île (cylindre doré) ; succès = +100 €
 - **Boutique** (grande maison au toit JAUNE PASTIS, porte dans le mur, plafond beige) :

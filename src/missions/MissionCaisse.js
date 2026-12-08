@@ -236,6 +236,16 @@ export class MissionCaisse {
     console.log('[Mission2] succès : +' + this.cfg.reward + ' €');
   }
 
+  // Forcé par le cheat "caisses" (test rapide de la mission 3)
+  forceDone() {
+    this.despawnGuards();
+    for (const c of this.crates) { c.group.visible = false; c.marker.visible = false; c.taken = false; }
+    if (this.dropZone) this.dropZone.visible = false;
+    this.state = 'done';
+    this.doneTimer = 0;
+    this.collected = 0;
+  }
+
   // R (restart) : caisses re-cachées, gardes retirés, mission réarmée
   reset() {
     this.despawnGuards();
@@ -331,6 +341,8 @@ export class MissionCaisse {
         el.classList.add('on');
         if (this.obj) this.obj.textContent = '✅ Mission 2 réussie ! +' + this.cfg.reward + ' €';
         if (this.follow) this.follow.style.display = 'none';
+      } else if (this.next && this.next.wantsBanner()) {
+        this.next.updateUi(); // la mission suivante prend le bandeau (chaîne)
       } else {
         el.classList.remove('on');
       }

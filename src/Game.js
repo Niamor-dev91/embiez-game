@@ -33,6 +33,7 @@ import { DolphinPod } from './animals/Dolphins.js';
 import { PoliceHelicopter } from './vehicles/PoliceHelicopter.js';
 import { MissionBarDuPort } from './missions/MissionBarDuPort.js';
 import { MissionCaisse } from './missions/MissionCaisse.js';
+import { MissionPoursuite } from './missions/MissionPoursuite.js';
 import { Clouds } from './world/Clouds.js';
 import { DayNight } from './world/DayNight.js';
 
@@ -75,13 +76,23 @@ export class Game {
       if (e.repeat || !e.key || e.key.length !== 1) return;
       const ch = e.key.toLowerCase();
       if (ch < 'a' || ch > 'z') return;
-      this.cheatBuffer = (this.cheatBuffer + ch).slice(-5);
+      this.cheatBuffer = (this.cheatBuffer + ch).slice(-8); // 'filature' = 8 lettres
       if (this.cheatBuffer === 'moula') {
         this.applyMoulaCheat();
         this.cheatBuffer = '';
       }
+      if (this.cheatBuffer === 'filature') { // cheat : valider la mission 1
+        this.applyFilatureCheat();
+        this.cheatBuffer = '';
+      }
+      if (this.cheatBuffer === 'caisses') { // cheat : valider la mission 2
+        this.applyCaissesCheat();
+        this.cheatBuffer = '';
+      }
     });
     window.moula = () => this.applyMoulaCheat(); // console : moula()
+    window.filature = () => this.applyFilatureCheat(); // console : filature() = mission 1 validée
+    window.caisses = () => this.applyCaissesCheat(); // console : caisses() = mission 2 validée
     window.pos = () => this.pos(); // console : pos() -> position courante {x, y, z, yaw, vehicle}
     this.inChapel = false;    // joueur dans la chapelle Sainte-Cécile
     this.wasInChapel = false; // pour détecter l'entrée (soin des PV)
@@ -286,6 +297,11 @@ export class Game {
     this.traffic = pickTrafficRoads(CONFIG.traffic.count).map((r, i) =>
       new TrafficCar(this.scene, this.ground, colliders, r, CONFIG.traffic.colors[i % CONFIG.traffic.colors.length], 500 + i)
     );
+    // Mission 3 "Course-poursuite au petit jour" : chaînée après la mission 2
+    // (elle a besoin du trafic existant pour choisir sa route de camion)
+    this.mission3 = new MissionPoursuite(this);
+    this.mission2.next = this.mission3;
+    this.mission3.prev = this.mission2;
 
     // Lumière partagée pour les véhicules en feu (placée sur l'épave par updateVehicleFx)
     this.fireLight = new THREE.PointLight(0xff6622, 0, 16, 1.4);
@@ -467,6 +483,8 @@ export class Game {
     if (v === this.car && !this.mission.active && !this.mission.done) this.startMission();
     if (v === this.heliVehicle && !this.missionHeli.active && !this.missionHeli.done) this.startMissionHeli(); // prendre l'hélico lance la mission île
     this.playerCamera.target = v.group;
+    // Le train se conduit comme une voiture quand le joueur est à bord
+    if (v.driven !== undefined) v.driven = true;
     // À bord du bateau à moteur : mini-jeu pêche (les 2 cannes à l'arrière)
     if (v.type === 'moteur') this.fishing.start();
     // En voiture : vue FPV au poste de conduite (cabine cachée) ; hélico/bateaux : 3e personne
@@ -490,6 +508,7 @@ export class Game {
     // Voiture de trafic relâchée : elle repart sur sa route toute seule
     if (v && v.isTrafficCar) { v.hijacked = false; v.relocateOnRoad(); }
     this.vehicle = null;
+    if (v && v.driven !== undefined) v.driven = false; // le train reprend son circuit
     this.playerCamera.target = this.player.group; // retour en FPS
     this.playerCamera.driverView = false;
     if (v.setCabinVisible) v.setCabinVisible(true);
@@ -549,6 +568,7 @@ export class Game {
     this.missionLivraison.reset(); // nouveau client + mission réarmée
     if (this.mission1) this.mission1.reset(); // mission 1 : Fernand re-disponible
     if (this.mission2) this.mission2.reset(); // mission 2 : caisses re-cachées
+    if (this.mission3) this.mission3.reset(); // mission 3 : camion retiré
     this.missionHeliCtl.reset(); // nouveau client île + mission réarmée
     // Maison reverrouillée (porte fermée) après un restart
     if (this.house) this.house.relock();
@@ -573,6 +593,22 @@ export class Game {
     this.noticeTimer = 4;
   }
 
+  // Cheat "filature" : valide la mission 1 (sans la prime) — test rapide
+  applyFilatureCheat() {
+    if (!this.mission1) return;
+    this.mission1.forceDone();
+    this.notice = 'Cheat : mission 1 validée ! La mission 2 t\'attend chez Fernand.';
+    this.noticeTimer = 6;
+  }
+
+  // Cheat "caisses" : valide la mission 2 (sans la prime) — test rapide
+  applyCaissesCheat() {
+    if (!this.mission2) return;
+    this.mission2.forceDone();
+    this.notice = 'Cheat : mission 2 validée ! La mission 3 t\'attend chez Fernand.';
+    this.noticeTimer = 6;
+  }
+
   // --- Maison achetable (cf. src/world/BuyableHouse.js) : délégués ---
   buyHouse() { if (this.house) this.house.buy(); }
   playerInOwnedHouse() { return this.house ? this.house.playerInside() : false; }
@@ -589,6 +625,10 @@ export class Game {
         const dz = this.mission2.dropZone.position;
         pins.push({ x: dz.x, z: dz.z, color: '#ffd84a', ring: true });
       }
+    }
+    if (this.mission3 && this.mission3.state === 'active' && this.mission3.truck) {
+      pins.push({ x: this.mission3.truck.pos.x, z: this.mission3.truck.pos.z, color: '#ff8830' }); // camion
+      pins.push({ x: this.mission3.jetty.x, z: this.mission3.jetty.z, color: '#ff5040', ring: true }); // jetée
     }
     return pins;
   }
@@ -1002,6 +1042,7 @@ export class Game {
       this.missionHeliCtl.update(delta);   // timer + succès de la livraison hélico
       this.mission1.update(delta); // mission 1 : filer le docker (bar du port)
       this.mission2.update(delta); // mission 2 : fouiller la cache de la côte sud
+      this.mission3.update(delta); // mission 3 : course-poursuite du camion de pastis
       this.playerCamera.update(delta);
     }
     // Les voitures de circulation avancent dans TOUS les modes (même debug F8)

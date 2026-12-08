@@ -251,7 +251,13 @@ export const CONFIG = {
     rewardPerFish: 30,       // € par poisson, payés à la sortie du bateau
   },
   train: {                   // petit train touristique (boucle de routes, sans rails)
-    speed: 3.5,              // vitesse de croisière (m/s)
+    speed: 3.5,              // vitesse en circuit automatique (m/s)
+    maxSpeed: 9,             // vitesse max quand le joueur conduit (m/s)
+    maxReverseSpeed: 2,      // marche arrière (m/s)
+    acceleration: 5,
+    brake: 8,
+    friction: 2,
+    turnSpeed: 1.1,          // rad/s (train long : rotation lente)
     wagons: 2,               // wagons tractés
     wagonGap: 4.6,           // distance entre véhicules le long du circuit (m)
     wheelRadius: 0.35,       // roues (m)
@@ -390,6 +396,18 @@ export const CONFIG = {
     guardCalmRadius: 90,   // au-delà, le garde se calme et reprend sa ronde
     guardPatrolRadius: 22, // rayon de la ronde du 1er garde (2e : x1.4) — au milieu des caisses
     guardColors: { body: 0x4a3a2a, head: 0xd8a880, legs: 0x2a2a2a, arms: 0x4a3a2a, hair: 0x1a1a1a }, // layout sombre
+  },
+  // --- Mission 3 "Course-poursuite au petit jour" (après la mission 2) ---
+  mission3: {
+    reward: 1000,          // € gagnés si le camion tombe en panne avant la jetée
+    minRouteLength: 250,   // route bitume (>= 250 m) dont une extrémité est la plus proche du port
+    truckColor: 0xc22060,  // camionnette framboise (repérable)
+    truckSeed: 314,        // seed du camion (reproductible)
+    markerHeight: 2.8,     // losange doré au-dessus du camion (m)
+    morningTime: 0.345,    // timeOfDay imposé au départ (~8h20 : "petit jour")
+    jettyRadius: 5,        // le camion est à moins de ça de la jetée -> cargaison embarquée (échec)
+    warnRemaining: 80,     // alerte HUD quand il reste moins que ça avant la jetée (m)
+    truckLeaveTimer: 12,   // le camion cramé reste visible puis disparaît (s)
   },
   house: {
     price: 10000,          // prix de la maison achetable (€)

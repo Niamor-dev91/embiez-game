@@ -247,6 +247,18 @@ export class MissionBarDuPort {
     if (this.marker) this.marker.visible = true;
   }
 
+  // Forcé par le cheat "filature" (test rapide des missions suivantes)
+  forceDone() {
+    if (this.docker) { this.game.scene.remove(this.docker.group); this.docker = null; }
+    this.state = 'done';
+    this.doneTimer = 0;
+    this.suspicion = 0;
+    this.lostTimer = 0;
+    this.contact = false;
+    this.spotted = false;
+    if (this.marker) this.marker.visible = false;
+  }
+
   // Le docker voit-il le joueur ? Trop près (même dans son dos) : oui ;
   // dans la portée du regard ET dans son cône de vision (il regarde devant
   // lui en marchant) : oui.
@@ -417,9 +429,11 @@ export class MissionBarDuPort {
     } else if (this.state === 'follow') {
       this.game.notice = 'Fernand : "Continue de le suivre, sans te faire repérer !" 🕵️';
       this.game.noticeTimer = 5;
-    } else if (this.next && this.next.canStart()) {
-      this.next.start(); // mission 1 terminée : Fernand lance la suite (mission 2)
     } else {
+      // Chaîne de missions : la première disponible se lance (2, 3, ...)
+      for (let m = this.next; m; m = m.next) {
+        if (m.canStart()) { m.start(); return true; }
+      }
       this.game.notice = 'Fernand : "Beau boulot, môme !" 🍺';
       this.game.noticeTimer = 5;
     }
