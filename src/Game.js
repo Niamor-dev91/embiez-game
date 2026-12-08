@@ -15,13 +15,14 @@ import { Player } from './player/Player.js';
 import { PlayerCamera } from './player/PlayerCamera.js';
 import { Revolver, buildRacketViewModel } from './player/Revolver.js';
 import { Bazooka } from './player/Bazooka.js';
+import { Rockets } from './player/Rockets.js';
 import { Npc, pickRoads, pickPoliceRoads, nearestRoadPoint } from './npc/Npc.js';
 import { loadPnjModels } from './npc/GltfModels.js';
 import { MissionLivraison } from './missions/MissionLivraison.js';
 import { MissionHeli } from './missions/MissionHeli.js';
 import { Car } from './vehicles/Car.js';
 import { TrafficCar, pickTrafficRoads } from './vehicles/TrafficCar.js';
-import { initVehicleHealth, damageVehicle, updateVehicleFx, getSmokeTexture } from './vehicles/VehicleHealth.js';
+import { initVehicleHealth, damageVehicle, updateVehicleFx } from './vehicles/VehicleHealth.js';
 import { Boat, dockSpots } from './vehicles/Boat.js';
 import { TourTrain } from './vehicles/TourTrain.js';
 import { findField, Horse } from './world/Animals.js';
@@ -38,7 +39,7 @@ import { Helicopter, findHilltop } from './vehicles/Helicopter.js';
 import { DebugCamera } from './utils/DebugCamera.js';
 import { Input, pollGamepad } from './utils/Input.js';
 import { Fishing } from './utils/Fishing.js';
-import { resolveCircleVsCircle, attachSpatialIndex, resolveCollisions } from './utils/Collisions.js';
+import { resolveCircleVsCircle, attachSpatialIndex } from './utils/Collisions.js';
 import { setJetskiPose, addRacket } from './utils/Humanoid.js';
 
 import { addOutline } from './utils/Outline.js';
@@ -248,9 +249,7 @@ export class Game {
     this.revolver = new Revolver(this.scene, this.camera); // view model attaché à la caméra
     this.bazooka = new Bazooka(this.scene, this.camera);   // view model bazooka (acheté à la boutique)
     this.bazooka.group.visible = false;
-    this.rockets = [];        // roquettes en vol [{ mesh, vel, life }]
-    this.explosionFx = null;  // pool de particules d'explosion (créé à la volée)
-    this.explosionLightT = 0; // temps restant de flash lumineux d'explosion
+    this.rocketsCtl = new Rockets(this); // roquettes du bazooka (vol + explosions, cf. src/player/Rockets.js)
     this.racket = buildRacketViewModel(); // raquette view model (sur les courts de tennis)
     this.camera.add(this.racket);
     this.racket.visible = false;
@@ -518,8 +517,7 @@ export class Game {
     this.player.respawn();   // retour au spawn, PV max
     this.revolver.reset();   // chargeur plein + stock de balles max
     this.bazooka.reset();    // bazooka plus possédé après un KO
-    for (const r of this.rockets) this.scene.remove(r.mesh); // roquettes en vol effacées
-    this.rockets = [];
+    this.rocketsCtl.clear(); // roquettes en vol effacées
     this.weapon = 'fist';      // arme de départ : mains nues
     this.closeWeaponUi(false);
     this.closeShopUi();
@@ -572,165 +570,6 @@ export class Game {
     this.player.money += CONFIG.cheat.moulaAmount;
     this.notice = '🤑 MOULA ! +' + CONFIG.cheat.moulaAmount.toLocaleString('fr-FR') + ' € (' + this.player.money.toLocaleString('fr-FR') + ' € au total)';
     this.noticeTimer = 4;
-  }
-
-  // --- Roquettes du bazooka ---
-
-  // Lance une roquette depuis la caméra, dans la direction du tir
-  fireRocket() {
-    const b = CONFIG.weapon.bazooka;
-    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
-    const o = this.camera.position;
-    const g = new THREE.Group();
-    const tube = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.06, 0.06, 0.7, 10),
-      new THREE.MeshLambertMaterial({ color: b.colors.tube })
-    );
-    tube.rotation.x = Math.PI / 2;
-    const nose = new THREE.Mesh(
-      new THREE.ConeGeometry(0.06, 0.16, 10),
-      new THREE.MeshLambertMaterial({ color: b.colors.nose })
-    );
-    nose.rotation.x = -Math.PI / 2;
-    nose.position.z = -0.43;
-    g.add(tube, nose);
-    addOutline(g, 1.15, b.colors.outline);
-    g.position.set(o.x + dir.x * 0.6, o.y + dir.y * 0.6 - 0.1, o.z + dir.z * 0.6);
-    this.scene.add(g);
-    this.rockets.push({
-      mesh: g,
-      vel: { x: dir.x * b.speed, y: dir.y * b.speed, z: dir.z * b.speed },
-      life: b.range / b.speed,
-    });
-  }
-
-  // Avance les roquettes en vol, détecte les impacts, fait exploser
-  updateRockets(delta) {
-    const b = CONFIG.weapon.bazooka;
-    const half = this.ground.size / 2;
-    for (let i = this.rockets.length - 1; i >= 0; i--) {
-      const r = this.rockets[i];
-      r.life -= delta;
-      const p = r.mesh.position;
-      p.x += r.vel.x * delta;
-      p.y += r.vel.y * delta;
-      p.z += r.vel.z * delta;
-      r.mesh.lookAt(p.x + r.vel.x, p.y + r.vel.y, p.z + r.vel.z);
-      let boom = r.life <= 0;
-      if (!boom && this.ground.heightAt(p.x, p.z) >= p.y) boom = true; // sol / mer
-      if (!boom && (Math.abs(p.x) > half || Math.abs(p.z) > half)) boom = true; // limites du monde
-      if (!boom) { // bâtiments / arbres
-        const tp = { x: p.x, y: p.y, z: p.z };
-        resolveCollisions(tp, 0.25, this.colliders);
-        if (Math.abs(tp.x - p.x) > 0.01 || Math.abs(tp.z - p.z) > 0.01) boom = true;
-      }
-      if (!boom) { // PNJ
-        for (const n of this.npcs) {
-          if (n.hp <= 0) continue;
-          const np = n.group.position;
-          if (Math.hypot(np.x - p.x, np.y + 1 - p.y, np.z - p.z) < 0.9) { boom = true; break; }
-        }
-      }
-      if (!boom) { // véhicules
-        for (const v of this.vehicles) {
-          if (v.hp !== undefined && v.hp <= 0) continue;
-          if (Math.hypot(v.pos.x - p.x, v.pos.y + 0.9 - p.y, v.pos.z - p.z) < (v.hitRadius || 2) + 0.3) { boom = true; break; }
-        }
-      }
-      if (!boom && this.heli.state === 'active' && this.heli.hp > 0
-        && Math.hypot(this.heli.pos.x - p.x, this.heli.pos.y - p.y, this.heli.pos.z - p.z) < CONFIG.policeHeli.targetRadius + 0.5) boom = true;
-      if (boom) {
-        this.explode(p.x, p.y, p.z);
-        this.scene.remove(r.mesh);
-        this.rockets.splice(i, 1);
-      }
-    }
-  }
-
-  // Explosion d'une roquette : 15 dégâts aux PNJ / véhicules / hélico de police
-  // dans le rayon, alerte la police si un PNJ est touché, particules + flash
-  explode(x, y, z) {
-    const b = CONFIG.weapon.bazooka;
-    this.sound.crash();
-    let hitNpc = false;
-    for (const n of this.npcs) {
-      if (n.hp <= 0) continue;
-      const np = n.group.position;
-      if (Math.hypot(np.x - x, np.y + 1 - y, np.z - z) < b.explosionRadius) {
-        n.takeDamage(b.damage, { x, y, z });
-        hitNpc = true;
-      }
-    }
-    for (const v of this.vehicles) {
-      if (Math.hypot(v.pos.x - x, v.pos.y + 0.9 - y, v.pos.z - z) < b.explosionRadius + (v.hitRadius || 2)) {
-        damageVehicle(v, b.damage, this); // -15 PV au véhicule
-      }
-    }
-    if (this.heli.state === 'active' && this.heli.hp > 0
-      && Math.hypot(this.heli.pos.x - x, this.heli.pos.y - y, this.heli.pos.z - z) < b.explosionRadius + CONFIG.policeHeli.targetRadius) {
-      this.heli.takeDamage(b.damage);
-      hitNpc = true;
-    }
-    if (hitNpc) { // toucher un PNJ alerte les policiers -> le joueur devient recherché
-      for (const n of this.npcs) if (n.isPolice) n.alerted = true;
-      this.wanted = true;
-      this.wantedTimer = CONFIG.combat.wantedDuration;
-    }
-    // --- particules d'explosion (pool de sprites) ---
-    if (!this.explosionFx) {
-      const sprites = [];
-      for (let i = 0; i < 30; i++) {
-        const s = new THREE.Sprite(new THREE.SpriteMaterial({
-          map: getSmokeTexture(), transparent: true, opacity: 0, depthWrite: false,
-        }));
-        s.visible = false;
-        this.scene.add(s);
-        sprites.push({ s, life: 0, maxLife: 1, vx: 0, vy: 0, vz: 0, size: 1, grow: 3, baseOpacity: 0.9 });
-      }
-      this.explosionFx = { sprites };
-    }
-    for (const p of this.explosionFx.sprites) {
-      p.life = p.maxLife = 0.5 + Math.random() * 0.7;
-      p.s.position.set(x, y, z);
-      const a = Math.random() * Math.PI * 2;
-      const e = (Math.random() - 0.3) * Math.PI;
-      const sp = 4 + Math.random() * 7;
-      p.vx = Math.cos(a) * Math.cos(e) * sp;
-      p.vy = Math.sin(e) * sp + 3;
-      p.vz = Math.sin(a) * Math.cos(e) * sp;
-      p.size = 0.6 + Math.random() * 0.8;
-      p.s.material.color.setHex(Math.random() < 0.5 ? 0xffaa22 : 0xdd3300);
-      p.s.material.blending = THREE.AdditiveBlending;
-      p.s.visible = true;
-    }
-    this.explosionLightT = 0.35;
-    this.explosionPos = { x, y: y + 0.5, z };
-  }
-
-  // Particules + flash lumineux de la dernière explosion
-  updateExplosionFx(delta) {
-    if (this.explosionFx) {
-      for (const p of this.explosionFx.sprites) {
-        if (p.life <= 0) continue;
-        p.life -= delta;
-        if (p.life <= 0) { p.s.visible = false; p.s.material.opacity = 0; continue; }
-        const t = 1 - p.life / p.maxLife;
-        p.s.position.x += p.vx * delta;
-        p.s.position.y += p.vy * delta;
-        p.s.position.z += p.vz * delta;
-        p.vy -= 6 * delta; // retombe
-        const size = p.size * (1 + p.grow * t);
-        p.s.scale.set(size, size, 1);
-        p.s.material.opacity = p.baseOpacity * (1 - t);
-      }
-    }
-    if (this.explosionLightT > 0) {
-      this.explosionLightT -= delta;
-      if (this.explosionPos) {
-        this.fireLight.position.set(this.explosionPos.x, this.explosionPos.y, this.explosionPos.z);
-        this.fireLight.intensity = 8 + Math.random() * 8;
-      }
-    }
   }
 
   // --- Maison achetable (cf. src/world/BuyableHouse.js) : délégués ---
@@ -887,7 +726,7 @@ export class Game {
           if (this.bazooka.tryShoot()) { // consomme une roquette
             this.sound.shoot(0.8);
             this.fireCooldown = CONFIG.weapon.bazooka.cooldown;
-            this.fireRocket();
+            this.rocketsCtl.fire();
           } else {
             this.fireCooldown = 0.3;
             this.notice = 'Plus de roquettes ! (T près du vendeur, ' + CONFIG.shop.rocketPrice + ' €) 🚀';
@@ -1144,8 +983,8 @@ export class Game {
     // Fumée blanche (<10 PV) / noire (<5 PV) / feu (0 PV) de tous les véhicules
     this.fireLight.intensity = 0;
     for (const v of this.vehicles) updateVehicleFx(v, delta, this.fireLight);
-    this.updateRockets(delta);      // roquettes en vol (même si le joueur est KO)
-    this.updateExplosionFx(delta);  // particules + flash de la dernière explosion
+    this.rocketsCtl.update(delta);      // roquettes en vol (même si le joueur est KO)
+    this.rocketsCtl.updateFx(delta);    // particules + flash de la dernière explosion
     this.updateHud();
   }
 
