@@ -4,6 +4,7 @@ import { CONFIG } from '../config.js';
 import { Input } from '../utils/Input.js';
 import { addOutline } from '../utils/Outline.js';
 import { resolveCollisions } from '../utils/Collisions.js';
+import { initVehicleHealth } from './VehicleHealth.js';
 
 import { TrafficCar } from './TrafficCar.js';
 import loopData from '../world/data/train-loop.js';
@@ -35,6 +36,7 @@ export class TourTrain extends TrafficCar {
     this.radius = 2.6; // locomotive (pour les collisions)
     this.interactDistance = 8; // généreux : on embarque depuis le trottoir
     this.cameraDistance = CONFIG.train.cameraDistance;
+    this.cameraHeight = CONFIG.train.cameraHeight; // vue plongeante (PlayerCamera)
     this.driverView = false; // vue 3e personne derrière le train
     this.driven = false;     // true quand le joueur est à bord (conduite libre)
     this.wasDriven = false;
@@ -59,7 +61,7 @@ export class TourTrain extends TrafficCar {
 
   // Position du siège du joueur (1er wagon), pour la vue embarquée
   seatPos() {
-    const w = this.wagons[0];
+    const w = this.wagons[0].group;
     return { x: w.position.x, y: w.position.y + 0.55, z: w.position.z };
   }
 
@@ -111,10 +113,22 @@ export class TourTrain extends TrafficCar {
     addOutline(g, 1.06, CONFIG.props.outlineColor);
   }
 
-  // --- Wagon ouvert : plancher, 2 bancs bois, balustrades, tonnelle sur 4 poteaux
+  // --- Wagon ouvert : plancher, 2 bancs bois, balustrades, tonnelle sur 4 poteaux.
+  // Chaque wagon est un "mini-véhicule" à PV (isWagon) : il a son propre corps
+  // de collision (pos/radius) manipulé par Game.js comme n'importe quel véhicule.
   buildWagon(i) {
     const g = new THREE.Group();
     g.rotation.order = 'YXZ';
+    const wagon = {
+      isWagon: true,
+      train: this,           // pour exclure les collisions intra-train
+      group: g,
+      pos: g.position,       // référence directe : pos suit le mesh
+      radius: 2.2,
+      speed: 0,
+      type: 'train',
+    };
+    initVehicleHealth(wagon);
     const m = (color) => new THREE.MeshLambertMaterial({ color });
     const add = (mesh, x, y, z) => { mesh.position.set(x, y, z); g.add(mesh); return mesh; };
 
@@ -134,19 +148,20 @@ export class TourTrain extends TrafficCar {
       add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.7, 6), m(BLACK)), x, 1.4, z);
     }
     add(new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.1, 3.6), m(W)), 0, 2.3, 0);
-    // roues
+    // roues (propres au wagon, pour la rotation indépendante)
     const wg = new THREE.CylinderGeometry(CONFIG.train.wheelRadius, CONFIG.train.wheelRadius, 0.16, 10);
     const wm = m(BLACK);
+    wagon.wheels = [];
     for (const [x, z] of [[-0.95, 1.2], [0.95, 1.2], [-0.95, -1.2], [0.95, -1.2]]) {
       const w = new THREE.Mesh(wg, wm);
       w.rotation.z = Math.PI / 2;
       w.position.set(x, CONFIG.train.wheelRadius, z);
       g.add(w);
-      this.wheels.push(w);
+      wagon.wheels.push(w);
     }
     addOutline(g, 1.06, CONFIG.props.outlineColor);
     this.scene.add(g);
-    this.wagons.push(g);
+    this.wagons.push(wagon);
     this.wagonOffsets.push(CONFIG.train.wagonGap * (i + 1));
   }
 
@@ -276,7 +291,7 @@ export class TourTrain extends TrafficCar {
       this.pushTrail();
       // wagons sur la traîne
       for (let i = 0; i < this.wagons.length; i++) {
-        this.place(this.wagons[i], this.wagonFromTrail(this.wagonOffsets[i]), delta, false);
+        this.place(this.wagons[i].group, this.wagonFromTrail(this.wagonOffsets[i]), delta, false);
       }
     } else {
       // --- Circuit automatique (reprend au point le plus proche après une balade) ---
@@ -292,7 +307,7 @@ export class TourTrain extends TrafficCar {
       this.pos.z = p0.z;
       this.place(this.group, p0, delta, true);
       for (let i = 0; i < this.wagons.length; i++) {
-        this.place(this.wagons[i], this.posAt(this.s - this.wagonOffsets[i]), delta, false);
+        this.place(this.wagons[i].group, this.posAt(this.s - this.wagonOffsets[i]), delta, false);
       }
       this.speed = this.dead ? 0 : t.speed;
     }
@@ -303,6 +318,7 @@ export class TourTrain extends TrafficCar {
     this.pos.x = Math.max(-half, Math.min(half, this.pos.x));
     this.pos.z = Math.max(-half, Math.min(half, this.pos.z));
     for (const w of this.wheels) w.rotation.x += (Math.abs(this.speed) * delta) / t.wheelRadius;
+    for (const wag of this.wagons) for (const w of wag.wheels) w.rotation.x += (Math.abs(this.speed) * delta) / t.wheelRadius;
   }
 
   // Remise à zéro du restart : le train repart du début du circuit

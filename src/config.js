@@ -151,7 +151,7 @@ export const CONFIG = {
     driverEye: 2.5,          // hauteur des yeux du conducteur en FPV (m) — 1 m plus haut que le siège
     driverForward: 0.35,     // décalage vers l'avant du poste de conduite (m)
     wheelRadius: 0.35,
-    radius: 1.3,             // rayon de collision de la voiture
+    radius: 1.8,             // rayon de collision de la voiture (4,2 m de long : cercle généreux pour ne pas traverser)
     maxSpeed: 20,            // m/s en avant
     maxReverseSpeed: 6,      // m/s en marche arrière
     acceleration: 8,         // m/s²
@@ -423,7 +423,9 @@ export const CONFIG = {
     waitRadius: 260,       // il appareille quand le joueur approche à moins de ça (m)
     graceTime: 150,        // ... ou au bout de ce délai même si le joueur traîne (s)
     speed: 12,             // vitesse de fuite (m/s) : plus lent qu'un jetski (24), plus vite qu'un voilier (10)
+    boatHp: 24,            // PV du bateau de contrebande (12 éperonnages : le chasseur survit juste)
     ramDamage: 2,          // dégâts d'éperon infligés au bateau de contrebande par collision
+    ramMinSpeed: 3,        // vitesse min du bateau du joueur pour que l'éperon compte (m/s) : le grattage ne fait rien
     escapeLeg: 250,        // cap final au large : longueur du dernier segment (m)
     escapeWarn: 300,       // alerte HUD quand il reste moins que ça avant le large (m)
     wreckTimer: 25,        // l'épave coule puis disparaît (s)

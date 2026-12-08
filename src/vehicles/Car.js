@@ -18,6 +18,7 @@ export class Car {
     this.scene = scene;
     this.ground = ground; // sol solide (terrain + pontons)
     this.colliders = colliders;
+    this.radius = CONFIG.vehicle.radius; // corps de collision (1,3 m)
     this.speed = 0;
     this.waterTime = 0;  // temps cumulé dans l'eau
     this.broken = false; // panne (après waterPanneTime secondes dans l'eau)

@@ -24,6 +24,7 @@ import { Car } from './vehicles/Car.js';
 import { TrafficCar, pickTrafficRoads } from './vehicles/TrafficCar.js';
 import { initVehicleHealth, damageVehicle, updateVehicleFx } from './vehicles/VehicleHealth.js';
 import { Boat, dockSpots } from './vehicles/Boat.js';
+import { resolveVehicleCollisions, resolveVehiclesVsNpcs, resolveVehicleImpactDamage, resolveDrivenVehicleVsNpcs } from './vehicles/VehicleCollisions.js';
 import { TourTrain } from './vehicles/TourTrain.js';
 import { findField, Horse } from './animals/Horse.js';
 import { createBirds } from './animals/Birds.js';
@@ -496,6 +497,9 @@ export class Game {
     if (v === this.car && !this.mission.active && !this.mission.done) this.startMission();
     if (v === this.heliVehicle && !this.missionHeli.active && !this.missionHeli.done) this.startMissionHeli(); // prendre l'hélico lance la mission île
     this.playerCamera.target = v.group;
+    // Jetski : on RESTE en FPS (caméra aux yeux, assis sur la selle — le groupe
+    // joueur y est posé chaque frame) : visée naturelle pour le drive-by
+    if (v.type === 'jetski') this.playerCamera.target = this.player.group;
     this.playerCamera.heightOffset = v.cameraHeight || 0; // ex. train : vue plongeante
     // Le train se conduit comme une voiture quand le joueur est à bord
     if (v.driven !== undefined) v.driven = true;
@@ -740,8 +744,7 @@ export class Game {
       // assis dans le 1er wagon ; ailleurs il reste caché (FPS)
       const onJetski = this.vehicle.type === 'jetski';
       const onTrain = this.vehicle.type === 'train';
-      this.player.group.visible = onJetski || onTrain;
-      this.player.handGun.visible = this.player.handTube.visible = false; // reset (le jetski les rallume)
+      this.player.group.visible = onTrain; // train : visible assis ; jetski : FPS (caché, caméra aux yeux)
       if (onTrain) {
         const seat = this.vehicle.seatPos();
         this.player.group.position.set(seat.x, seat.y, seat.z);
@@ -758,14 +761,10 @@ export class Game {
         this.player.group.rotation.set(this.vehicle.group.rotation.x, vyaw, 0); // suit le cabrage
         this.player.group.scale.y = 0.72;                      // posture assise
         setJetskiPose(this.player.humanoid, true);             // bras tendus sur le guidon
-        // Drive-by : l'arme courante est visible en main (le view model FPS est caché)
-        this.player.handGun.visible = this.weapon === 'revolver';
-        this.player.handTube.visible = this.weapon === 'bazooka' && this.player.hasBazooka;
       } else {
         this.player.group.scale.y = 1;
         this.player.group.rotation.x = 0;
         setJetskiPose(this.player.humanoid, false);
-        this.player.handGun.visible = this.player.handTube.visible = false;
       }
     }
     for (const npc of this.npcs) npc.update(delta, this.player);
@@ -856,8 +855,9 @@ export class Game {
           }
         }
       }
-      this.revolver.group.visible = !this.vehicle && !onTennis && !this.inChapel && this.weapon === 'revolver';
-      this.bazooka.group.visible = !this.vehicle && !onTennis && !this.inChapel && this.weapon === 'bazooka';
+      // Sur le jetski (FPS) on revoit les view models comme à pied
+      this.revolver.group.visible = this.canUseWeapons() && !onTennis && !this.inChapel && this.weapon === 'revolver';
+      this.bazooka.group.visible = this.canUseWeapons() && !onTennis && !this.inChapel && this.weapon === 'bazooka';
       this.racket.visible = !this.vehicle && onTennis; // raquette à la place du revolver sur les courts
       this.revolver.update(delta);
       this.bazooka.update(delta);
@@ -943,34 +943,6 @@ export class Game {
             this.player.takeDamage(burn);
           }
         }
-        // En voiture : collisions avec les PNJ (-1 PV, cooldown, on les écarte)
-        if (drivenCar) {
-          for (const npc of this.npcs) {
-            if (npc.hp <= 0) continue;
-            const d = Math.hypot(
-              npc.group.position.x - drivenCar.pos.x,
-              npc.group.position.z - drivenCar.pos.z
-            );
-            if (d < drivenCar.radius + CONFIG.npc.radius) {
-              if (npc.carHitCooldown <= 0) {
-                npc.takeDamage(CONFIG.combat.damagePerShot, drivenCar.pos);
-                npc.carHitCooldown = CONFIG.vehicle.npcHitCooldown;
-                damageVehicle(drivenCar, 1, this); // la voiture encaisse aussi (-1 PV)
-              }
-              // Poussée via l'offset du PNJ (lisse) ; la voiture conduite, elle,
-              // est poussée directement (sa position persiste, c'est le joueur qui conduit)
-              resolveCircleVsCircle(drivenCar.pos, drivenCar.radius, npc.group.position, CONFIG.npc.radius);
-              {
-                const nx = npc.group.position.x - drivenCar.pos.x, nz = npc.group.position.z - drivenCar.pos.z;
-                const nd = Math.hypot(nx, nz);
-                const minD = drivenCar.radius + CONFIG.npc.radius;
-                if (nd < minD && nd > 1e-4) {
-                  npc.addPush(nx * ((minD - nd) / nd), nz * ((minD - nd) / nd));
-                }
-              }
-            }
-          }
-        }
       } else if (this.player.alive) {
         this.player.update(delta, this.playerCamera.yaw);
         // Le joueur pousse le vendeur de la boutique (et inversement)
@@ -995,122 +967,13 @@ export class Game {
       // Hélicoptère en chute libre : il tombe au sol tout seul (même avec le
       // joueur à bord : l'hélico est à 0 PV, le joueur brûle dedans)
       if (this.heliVehicle.falling && (!this.vehicle || this.vehicle === this.heliVehicle)) this.heliVehicle.updateFall(delta);
-      // Voitures en circulation : le joueur, les PNJ, la voiturette garée et
-      // les autres voitures les font dévier (elles cèdent) ; bloquées par
-      // bâtiments/arbres. La voiture piratée par le joueur est exclue (c'est
-      // this.vehicle, pilotée plus haut).
-      for (let i = 0; i < this.traffic.length; i++) {
-        const tc = this.traffic[i];
-        if (tc === this.vehicle) continue;
-        if (this.player.alive && !this.vehicle) {
-          resolveCircleVsCircle(tc.pos, tc.radius, this.player.group.position, CONFIG.player.radius);
-        }
-        for (const npc of this.npcs) {
-          if (npc.hp <= 0) continue;
-          const d = Math.hypot(npc.group.position.x - tc.pos.x, npc.group.position.z - tc.pos.z);
-          if (d < tc.radius + CONFIG.npc.radius) {
-            // Collision voiture de trafic <-> PNJ : le PNJ perd 1 PV (cooldown)
-            if (npc.carHitCooldown <= 0) {
-              npc.takeDamage(CONFIG.combat.damagePerShot, tc.pos);
-              npc.carHitCooldown = CONFIG.vehicle.npcHitCooldown;
-              damageVehicle(tc, 1, this); // la voiture de trafic encaisse aussi (-1 PV)
-            }
-            // Le PNJ est poussé hors de la voiture via son offset offX/offZ
-            // (lisse, puis decay) : pas de saut de position. La voiture de
-            // trafic n'est pas poussée : sa position est recalculée depuis sa
-            // route (s) à chaque frame, pousser tc.pos serait annulé.
-            {
-              const nx = npc.group.position.x - tc.pos.x, nz = npc.group.position.z - tc.pos.z;
-              const nd = Math.hypot(nx, nz);
-              const minD = tc.radius + CONFIG.npc.radius;
-              if (nd < minD && nd > 1e-4) {
-                npc.addPush(nx * ((minD - nd) / nd), nz * ((minD - nd) / nd));
-              }
-            }
-          }
-        }
-        if (!this.vehicle
-          && Math.hypot(tc.pos.x - this.car.pos.x, tc.pos.z - this.car.pos.z) < tc.radius + CONFIG.vehicle.radius) {
-          resolveCircleVsCircle(tc.pos, tc.radius, this.car.pos, CONFIG.vehicle.radius);
-          // --- Collision voiture de trafic <-> voiturette garée : -1 PV chacune ---
-          if (tc.hitCooldown <= 0 && this.car.hitCooldown <= 0) {
-            damageVehicle(tc, 1, this);
-            damageVehicle(this.car, 1, this);
-            tc.hitCooldown = this.car.hitCooldown = CONFIG.vehicle.collisionHitCooldown;
-          }
-        }
-        // --- Collisions voiture de trafic <-> voiture de trafic ---
-        for (let j = i + 1; j < this.traffic.length; j++) {
-          const o = this.traffic[j];
-          if (o === this.vehicle) continue;
-          if (Math.hypot(tc.pos.x - o.pos.x, tc.pos.z - o.pos.z) < tc.radius + o.radius) {
-            resolveCircleVsCircle(tc.pos, tc.radius, o.pos, o.radius);
-            resolveCircleVsCircle(o.pos, o.radius, tc.pos, tc.radius);
-            if (tc.hitCooldown <= 0 && o.hitCooldown <= 0) { // -1 PV chacune
-              damageVehicle(tc, 1, this);
-              damageVehicle(o, 1, this);
-              tc.hitCooldown = o.hitCooldown = CONFIG.vehicle.collisionHitCooldown;
-            }
-          }
-        }
-        // --- Collision voiture de trafic <-> voiture conduite par le joueur ---
-        if (drivenCar && Math.hypot(tc.pos.x - drivenCar.pos.x, tc.pos.z - drivenCar.pos.z) < tc.radius + drivenCar.radius) {
-          resolveCircleVsCircle(tc.pos, tc.radius, drivenCar.pos, drivenCar.radius);
-          resolveCircleVsCircle(drivenCar.pos, drivenCar.radius, tc.pos, tc.radius);
-          if (tc.hitCooldown <= 0 && drivenCar.hitCooldown <= 0) { // -1 PV chacune
-            damageVehicle(tc, 1, this);
-            damageVehicle(drivenCar, 1, this);
-            tc.hitCooldown = drivenCar.hitCooldown = CONFIG.vehicle.collisionHitCooldown;
-          }
-        }
-        // --- Collision voiture de trafic <-> autres véhicules (bateaux, hélico, wagons du train...) ---
-        for (const o of this.vehicles) {
-          if (o === tc || o === this.vehicle || o === this.car) continue; // déjà gérés ailleurs
-          if (o.isWagon && o.train === tc) continue; // pas les siens propres
-          if (Math.hypot(tc.pos.x - o.pos.x, tc.pos.z - o.pos.z) < tc.radius + (o.radius || 2)) {
-            resolveCircleVsCircle(tc.pos, tc.radius, o.pos, o.radius || 2);
-          }
-        }
-      }
-      // --- Wagons du train : mêmes collisions que la locomotive (PNJ, véhicules) ---
-      for (const tr of this.traffic) {
-        for (const w of (tr.wagons || [])) {
-          if (w === this.vehicle) continue; // on pilote le train : géré via drivenCar
-          for (const npc of this.npcs) {
-            if (npc.hp <= 0) continue;
-            const d = Math.hypot(npc.group.position.x - w.pos.x, npc.group.position.z - w.pos.z);
-            if (d < w.radius + CONFIG.npc.radius) {
-              if (npc.carHitCooldown <= 0) {
-                npc.takeDamage(CONFIG.combat.damagePerShot, w.pos);
-                npc.carHitCooldown = CONFIG.vehicle.npcHitCooldown;
-                damageVehicle(w, 1, this);
-              }
-              const nx = npc.group.position.x - w.pos.x, nz = npc.group.position.z - w.pos.z;
-              const nd = Math.hypot(nx, nz);
-              const minD = w.radius + CONFIG.npc.radius;
-              if (nd < minD && nd > 1e-4) npc.addPush(nx * ((minD - nd) / nd), nz * ((minD - nd) / nd));
-            }
-          }
-          for (const o of this.vehicles) {
-            if (o === w || o === tr || (o.isWagon && o.train === tr)) continue; // pas les siens
-            if (o === this.vehicle) continue; // le véhicule piloté est géré via drivenCar
-            if (Math.hypot(w.pos.x - o.pos.x, w.pos.z - o.pos.z) < w.radius + (o.radius || 2)) {
-              resolveCircleVsCircle(w.pos, w.radius, o.pos, o.radius || 2);
-            }
-          }
-        }
-      }
-      // --- Collisions du véhicule piloté avec les autres véhicules (bateaux, hélico, wagons...) ---
-      if (drivenCar) {
-        for (const o of this.vehicles) {
-          if (o === drivenCar) continue;
-          if (o.isWagon && o.train === drivenCar) continue; // pas les siens propres
-          if (Math.hypot(drivenCar.pos.x - o.pos.x, drivenCar.pos.z - o.pos.z) < drivenCar.radius + (o.radius || 2)) {
-            resolveCircleVsCircle(drivenCar.pos, drivenCar.radius, o.pos, o.radius || 2);
-            resolveCircleVsCircle(o.pos, o.radius || 2, drivenCar.pos, drivenCar.radius);
-          }
-        }
-      }
+      // Collisions véhicules entre eux + véhicules vs PNJ, une passe générique
+      // (voiture, trafic, bateaux, hélicos, train + wagons) : src/vehicles/VehicleCollisions.js
+      resolveVehicleImpactDamage(this);   // -1 PV par seconde de contact (avant séparation)
+      resolveVehicleCollisions(this, delta);
+      resolveVehiclesVsNpcs(this);
+      resolveDrivenVehicleVsNpcs(this);   // le véhicule piloté renverse les PNJ
+
       // (désactivé par défaut : sound.engine = false)
       if (CONFIG.sound.engine && drivenCar && this.player.alive && !this.car.broken) {
         this.sound.engineOn();
