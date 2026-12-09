@@ -70,6 +70,9 @@ export class Game {
     this.eHeld = false;  // détection de front montant pour la touche E
     this.bHeld = false;  // idem touche B (achat bazooka chez le vendeur)
     this.tHeld = false;  // idem touche T (achat roquette chez le vendeur)
+    this.aHeld = false;  // idem bouton A manette (achat gilet pare-balles)
+    this.creditsDismissed = false; // générique de fin fermé (E ou X manette)
+    this.creditsConsumed = false;  // l'appui E qui a fermé le générique est consommé
     // Cheat "moula" : taper m-o-u-l-a au clavier (dans le jeu) ajoute 200 000 €.
     // aussi appelable depuis la console devtools avec moula()
     this.cheatBuffer = '';
@@ -672,6 +675,13 @@ export class Game {
   // --- Maison achetable (cf. src/world/BuyableHouse.js) : délégués ---
   buyHouse() { if (this.house) this.house.buy(); }
 
+  // Générique de fin : affiché quand l'épilogue est terminé (bandeau retombé),
+  // tant que le joueur ne l'a pas fermé avec E / X (manette)
+  get creditsVisible() {
+    const m5 = this.mission5;
+    return !!(m5 && m5.state === 'done' && m5.doneTimer <= 0) && !this.creditsDismissed;
+  }
+
   // Repères à dessiner sur la mini-carte (cf. src/ui/Hud.js) : les caisses
   // restantes de la mission 2 (points dorés) + le dépôt quand tout est ramassé
   minimapPins() {
@@ -738,6 +748,7 @@ export class Game {
   // --- Mises à jour ---
 
   update(delta) {
+    pollGamepad(); // manette (ex. Xbox) relue à chaque mise à jour
     this.dayNight.update(delta);   // cycle jour/nuit (ciel, lumières, phares)
     this.clouds.update(delta);     // cycle de vie des nuages
     for (const h of this.horses) h.update(delta); // chevaux dans le champ
@@ -759,7 +770,7 @@ export class Game {
     this.wasInChapel = inChapel;
     // Entrée dans l'eau profonde : indice "Espace = plonger"
     if (this.player.swimming && !this.wasSwimming && this.player.alive) {
-      this.notice = '💧 Nage : maintiens ESPACE pour plonger (tête sous l\'eau)';
+      this.notice = '💧 Nage : maintiens ' + Input.keyLabel('Space') + ' pour plonger (tête sous l\'eau)';
       this.noticeTimer = 4;
     }
     this.wasSwimming = this.player.swimming;
@@ -861,7 +872,7 @@ export class Game {
             this.rocketsCtl.fire();
           } else {
             this.fireCooldown = 0.3;
-            this.notice = 'Plus de roquettes ! (T près du vendeur, ' + CONFIG.shop.rocketPrice + ' €) 🚀';
+            this.notice = 'Plus de roquettes ! (' + Input.keyLabel('KeyT') + ' près du vendeur, ' + CONFIG.shop.rocketPrice + ' €) 🚀';
             this.noticeTimer = 2;
           }
         } else if (this.revolver.tryShoot()) { // consomme une balle (6 max), rechargement auto si vide
@@ -906,16 +917,23 @@ export class Game {
       if (!this.player.alive && Input.isDown('KeyR')) this.restart();
 
       // E : tap court = interagir / sortir du véhicule ; E maintenu = sélecteur d'armes
+      // Le générique de fin, lui, se ferme avec E (ou X à la manette) : l'appui
+      // est consommé, aucune interaction ni sélecteur derrière.
       const eDown = Input.isDown('KeyE');
-      if (eDown && !this.eHeld) {
+      if (eDown && !this.eHeld && this.creditsVisible) {
+        this.creditsDismissed = true; // générique fermé (E clavier ou X manette)
+        this.creditsConsumed = true;  // l'appui est consommé
+      }
+      if (!eDown) this.creditsConsumed = false;
+      if (eDown && !this.eHeld && !this.creditsConsumed) {
         this.eHoldTime = 0;
         if (this.weaponUiOpen) this.moveWeaponSel(1); // tap E pendant le sélecteur = arme suivante (tactile)
       }
-      if (eDown) {
+      if (eDown && !this.creditsConsumed) {
         this.eHoldTime += delta;
         if (!this.weaponUiOpen && this.player.alive && this.canUseWeapons() && this.eHoldTime > 0.3) this.openWeaponUi();
       }
-      if (!eDown && this.eHeld) { // front descendant de E
+      if (!eDown && this.eHeld && !this.creditsConsumed) { // front descendant de E
         if (this.weaponUiOpen) {
           if (this.eHoldTime >= 0.3) this.closeWeaponUi(true); // appui long relâché : on valide l'arme choisie
           else this.weaponUiTimer = 1.5; // tap court pendant le sélecteur : on continue de cycler
@@ -928,12 +946,16 @@ export class Game {
       this.eHeld = eDown;
 
       // B / T près du vendeur de la boutique : acheter le bazooka / une roquette
+      // (manette : boutons B et Y) ; A près du vendeur : gilet pare-balles
       const bDown = Input.isDown('KeyB');
       if (bDown && !this.bHeld && this.player.alive && !this.vehicle && this.nearShopKeeper()) this.buyBazooka();
       this.bHeld = bDown;
       const tDown = Input.isDown('KeyT');
       if (tDown && !this.tHeld && this.player.alive && !this.vehicle && this.nearShopKeeper()) this.buyRocket();
       this.tHeld = tDown;
+      const aDown = Input.padButton(0); // bouton A = gilet pare-balles (A comme Armure)
+      if (aDown && !this.aHeld && this.player.alive && !this.vehicle && this.nearShopKeeper()) this.buyArmor();
+      this.aHeld = aDown;
 
       // Fiche vendeur : s'ouvre toute seule près du vendeur en tactile, se ferme en s'éloignant
       if (this.touch && this.touch.active && this.player.alive && !this.vehicle) {
@@ -1174,7 +1196,6 @@ export class Game {
 
   loop() {
     requestAnimationFrame(() => this.loop());
-    pollGamepad(); // manette (ex. Xbox) relue à chaque frame
     // On plafonne le delta pour éviter les gros sauts (onglet en arrière-plan)
     const delta = Math.min(this.clock.getDelta(), 0.1);
     this.update(delta);

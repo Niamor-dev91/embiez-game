@@ -5,6 +5,7 @@ import { Npc } from '../npc/Npc.js';
 import { addGun } from '../utils/Humanoid.js';
 import { addOutline } from '../utils/Outline.js';
 import { mulberry32 } from '../utils/random.js';
+import { Input } from '../utils/Input.js';
 import osmData from '../world/data/embiez-osm.js';
 
 // Mission 2 "La caisse sens dessus dessous" : après la mission 1, Fernand
@@ -324,7 +325,7 @@ export class MissionCaisse {
     if (this.canStart()) {
       el.classList.add('on');
       if (this.follow) this.follow.style.display = 'none';
-      if (this.obj) this.obj.textContent = '📦 MISSION 2 — Parle à Fernand au bar du port (E)';
+      if (this.obj) this.obj.textContent = '📦 MISSION 2 — Parle à Fernand au bar du port (' + Input.keyLabel('KeyE') + ')';
     } else if (this.state === 'active') {
       el.classList.add('on');
       const all = this.collected >= this.crates.length && this.crates.length > 0;

@@ -158,6 +158,7 @@ export const CONFIG = {
     brake: 12,               // frein / marche arrière
     friction: 3,             // ralentissement naturel (m/s²)
     turnSpeed: 2.2,          // rad/s (à pleine vitesse)
+    padSteerGain: 0.75,      // sensibilité du stick manette (1 = comme le clavier) : virages moins nerveux
     cameraDistance: 8,       // distance de la caméra en mode voiture
     cameraHeight: 2,         // surhaussement : vue 3e personne un peu surélevée
     interactDistance: 3,     // distance max pour entrer avec E
@@ -219,6 +220,7 @@ export const CONFIG = {
     brake: 10,
     friction: 2.5,
     turnSpeed: { voilier: 1.0, hans350: 1.0, moteur: 1.7, jetski: 2.6 }, // rad/s (jetski très maniable)
+    padSteerGain: 0.85,      // sensibilité du stick manette : bateaux un peu moins nerveux
     interactDistance: { voilier: 5, hans350: 8, moteur: 4.5, jetski: 3.5 }, // E pour monter (hans350 : rayon 5.5 + marge, sinon la collision bloque avant dêtre assez proche)
     cameraDistance: { voilier: 19, hans350: 21, moteur: 16, jetski: 12 }, // caméra 3e personne
     floatHeight: 0.35,       // hauteur de flottaison de base

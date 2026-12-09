@@ -6,6 +6,7 @@ import { damageVehicle, updateVehicleFx } from '../vehicles/VehicleHealth.js';
 import { resolveCircleVsCircle } from '../utils/Collisions.js';
 import { addOutline } from '../utils/Outline.js';
 import { createHumanoid, setWalkAnimation, addGun } from '../utils/Humanoid.js';
+import { Input } from '../utils/Input.js';
 
 // Mission 4 "Interception en mer" : après la mission 3, Fernand apprend qu'un
 // bateau de contrebande charge au large de la côte sud avant de livrer sa
@@ -399,7 +400,7 @@ export class MissionInterception {
     if (this.canStart()) {
       el.classList.add('on');
       if (this.follow) this.follow.style.display = 'none';
-      if (this.obj) this.obj.textContent = '🚤 MISSION 4 — Parle à Fernand au bar du port (E)';
+      if (this.obj) this.obj.textContent = '🚤 MISSION 4 — Parle à Fernand au bar du port (' + Input.keyLabel('KeyE') + ')';
     } else if (this.state === 'active') {
       el.classList.add('on');
       if (this.follow) this.follow.style.display = 'block';

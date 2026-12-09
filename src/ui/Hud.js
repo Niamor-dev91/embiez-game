@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 import { CONFIG } from '../config.js';
+import { Input } from '../utils/Input.js';
 
 // HUD : texte d'état (PV, argent, arme, missions, interactifs proches),
 // mini-carte bas gauche (peinture du terrain + masque eau + flèche joueur),
@@ -125,8 +126,8 @@ export class Hud {
     }
     if (!this.game.player.alive) {
       txt = this.game.touch && this.game.touch.active
-        ? 'KO ! Touche le bouton R pour réapparaître'
-        : 'KO ! Appuie sur R pour réapparaître';
+        ? 'KO ! Touche le bouton ' + Input.keyLabel('KeyR') + ' pour réapparaître'
+        : 'KO ! Appuie sur ' + Input.keyLabel('KeyR') + ' pour réapparaître';
     } else {
       const ammoTxt = this.game.weapon === 'fist'
         ? '✊ Mains nues'
@@ -161,22 +162,22 @@ export class Hud {
           if (d < bd) { bd = d; best = v; }
         }
         if (best && bd < this.game.vehicleInteractDistance(best)) {
-          txt += '   |   E : prendre ' + this.game.vehicleLabel(best);
+          txt += '   |   ' + Input.keyLabel('KeyE') + ' : prendre ' + this.game.vehicleLabel(best);
         }
         if (this.game.shop) {
           const kp = this.game.shop.keeper.group.position;
           const pd = Math.hypot(this.game.player.group.position.x - kp.x, this.game.player.group.position.z - kp.z);
           if (pd < CONFIG.shop.interactDistance) {
-            txt += '   |   E : gilet pare-balles 🛡' + CONFIG.shop.armor + ' (' + CONFIG.shop.price + ' €)';
-            txt += '   |   B : bazooka 🚀 (' + CONFIG.shop.bazookaPrice + ' €' + (this.game.player.hasBazooka ? ', acheté' : '') + ')';
-            if (this.game.player.hasBazooka) txt += '   |   T : roquette (' + CONFIG.shop.rocketPrice + ' €)';
+            txt += '   |   ' + Input.keyLabel('KeyE') + ' : gilet pare-balles 🛡' + CONFIG.shop.armor + ' (' + CONFIG.shop.price + ' €)';
+            txt += '   |   ' + Input.keyLabel('KeyB') + ' : bazooka 🚀 (' + CONFIG.shop.bazookaPrice + ' €' + (this.game.player.hasBazooka ? ', acheté' : '') + ')';
+            if (this.game.player.hasBazooka) txt += '   |   ' + Input.keyLabel('KeyT') + ' : roquette (' + CONFIG.shop.rocketPrice + ' €)';
           }
         }
         if (this.game.house) {
           const ip = this.game.house.icon.position;
           const idd = Math.hypot(this.game.player.group.position.x - ip.x, this.game.player.group.position.z - ip.z);
           if (idd < CONFIG.house.interactDistance && !this.game.house.owned) {
-            txt += '   |   E : acheter la maison 🏠 (' + CONFIG.house.price + ' €)';
+            txt += '   |   ' + Input.keyLabel('KeyE') + ' : acheter la maison 🏠 (' + CONFIG.house.price + ' €)';
           }
         }
         if (this.game.mission1) {
@@ -190,14 +191,10 @@ export class Hud {
     // indicateur jour/nuit + heure
     const heure = Math.floor(this.game.timeOfDay * 24);
     txt += '   |   ' + (this.game.isNight ? '☾' : '☀') + ' ' + heure + 'h';
-    // Générique de fin : affiché une fois l'épilogue (mission 5) terminé et son
-    // bandeau de victoire retombé — aucun lien avec la maison achetée.
+    // Générique de fin : affiché tant que l'épilogue est terminé et que le
+    // joueur ne l'a pas fermé (E au clavier / X à la manette, cf. Game)
     if (!this.creditsEl) this.creditsEl = document.getElementById('credits'); // au cas où le DOM n'était pas prêt au constructeur
-    if (this.creditsEl) {
-      const m5 = this.game.mission5;
-      const epilogueDone = !!(m5 && m5.state === 'done' && m5.doneTimer <= 0);
-      this.creditsEl.style.display = epilogueDone ? 'flex' : 'none';
-    }
+    if (this.creditsEl) this.creditsEl.style.display = this.game.creditsVisible ? 'flex' : 'none';
     if (txt !== this.lastHud) {
       this.el.textContent = txt;
       this.lastHud = txt;

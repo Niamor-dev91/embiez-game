@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { Npc } from '../npc/Npc.js';
 import { addOutline } from '../utils/Outline.js';
+import { Input } from '../utils/Input.js';
 import osmData from '../world/data/embiez-osm.js';
 
 // Mission 1 "Le bar du port" : Fernand, le patron du bar du port, demande au
@@ -376,7 +377,7 @@ export class MissionBarDuPort {
     if (this.state === 'available') {
       el.classList.add('on');
       if (this.follow) this.follow.style.display = 'none';
-      if (this.obj) this.obj.textContent = '🍺 MISSION 1 — Parle à Fernand au bar du port (E)';
+      if (this.obj) this.obj.textContent = '🍺 MISSION 1 — Parle à Fernand au bar du port (' + Input.keyLabel('KeyE') + ')';
     } else if (this.state === 'follow') {
       el.classList.add('on');
       if (this.obj) this.obj.textContent = '🕵️ File le docker (gilet jaune) jusqu\'au hangar';
@@ -449,7 +450,7 @@ export class MissionBarDuPort {
   hudPrompt() {
     if (!this.playerNear()) return '';
     return this.state === 'available'
-      ? 'E : parler à Fernand 🍺'
-      : 'E : parler à Fernand 🗣';
+      ? Input.keyLabel('KeyE') + ' : parler à Fernand 🍺'
+      : Input.keyLabel('KeyE') + ' : parler à Fernand 🗣';
   }
 }

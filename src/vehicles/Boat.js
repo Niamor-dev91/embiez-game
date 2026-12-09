@@ -616,10 +616,11 @@ export class Boat {
     this.pitch += (pitchTarget - this.pitch) * Math.min(1, 6 * delta);
     this.group.rotation.x = this.pitch;
 
-    // --- Direction ---
+    // --- Direction (analogique à la manette + gain : virages moins nerveux) ---
     let steer = 0;
-    if (alive && Input.isDown('KeyA')) steer += 1;
-    if (alive && Input.isDown('KeyD')) steer -= 1;
+    if (alive) {
+      steer = Input.steerAxis * (Input.steerAnalog ? v.padSteerGain : 1);
+    }
     const roll = Math.min(1, Math.abs(this.speed) / 2) * Math.sign(this.speed || 1);
     this.group.rotation.y += steer * turn * delta * roll;
 

@@ -177,8 +177,9 @@ export class Car {
       this.speed = Math.max(-v.maxReverseSpeed, Math.min(v.maxSpeed, this.speed));
 
       // --- Direction : on ne tourne que si la voiture roule ---
-      if (Input.isDown('KeyA')) steer += 1;
-      if (Input.isDown('KeyD')) steer -= 1;
+      // Stick manette : valeur analogique (courbe Input) + gain de sensibilité
+      // (padSteerGain < 1 : virages moins nerveux qu'au clavier)
+      steer = Input.steerAxis * (Input.steerAnalog ? v.padSteerGain : 1);
       const roll = Math.min(1, Math.abs(this.speed) / 3) * Math.sign(this.speed || 1);
       this.group.rotation.y += steer * v.turnSpeed * delta * roll;
 

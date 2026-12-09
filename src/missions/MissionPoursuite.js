@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { TrafficCar } from '../vehicles/TrafficCar.js';
 import { addOutline } from '../utils/Outline.js';
+import { Input } from '../utils/Input.js';
 import osmData from '../world/data/embiez-osm.js';
 
 // Mission 3 "Course-poursuite au petit jour" : après la mission 2, Fernand
@@ -216,7 +217,7 @@ export class MissionPoursuite {
     if (this.canStart()) {
       el.classList.add('on');
       if (this.follow) this.follow.style.display = 'none';
-      if (this.obj) this.obj.textContent = '🚚 MISSION 3 — Parle à Fernand au bar du port (E)';
+      if (this.obj) this.obj.textContent = '🚚 MISSION 3 — Parle à Fernand au bar du port (' + Input.keyLabel('KeyE') + ')';
     } else if (this.state === 'active') {
       el.classList.add('on');
       if (this.obj) this.obj.textContent = '🚚 Détruis le camion avant la jetée !';

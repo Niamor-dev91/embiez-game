@@ -110,8 +110,8 @@ public/music/         musique de fond + CREDITS.txt (servie telle quelle par Vit
   revolver et à la roquette ; succès (boss à terre) = +2500 €, bandeau épilogue. Cheat "marius"
   (ou marius() en console) force la fin de l'épilogue
 - **Générique de fin** (#credits dans index.html, piloté par Hud) : s'affiche une fois l'épilogue
-  terminé (mission 5 done, bandeau de victoire retombé) et y reste ; aucun lien avec la maison
-  achetée (un restart le retire)
+  terminé (mission 5 done, bandeau de victoire retombé) ; se FERME avec E (clavier) ou X (manette),
+  appui consommé, définitivement pour la session -> l'île reste libre à 100 %
 - **Boutique** (grande maison au toit JAUNE PASTIS, porte dans le mur, plafond beige) :
   intérieur aménagé (sol aplani + parquet, comptoir bloquant, articles exposés au mur du fond :
   gilet pare-balles + bazooka) ; PNJ vendeur au FOND, face à la porte ;
@@ -130,7 +130,11 @@ public/music/         musique de fond + CREDITS.txt (servie telle quelle par Vit
   + 1 de chaque près du spawn
 - **Combat** : hitscan, policiers alertés, HUD "RECHERCHÉ", GAME OVER plein écran + R =
   restart complet (monde remis à zéro)
-- **Commandes** : clavier + **manette Xbox** (Gamepad API, sticks, LT/LB courir, RT/RB tir)
+- **Commandes** : clavier + **manette Xbox** (Gamepad API) : sticks (déplacement ANALOGIQUE
+  avec courbe |x|^1.5 : virages progressifs, gains padSteerGain 0.75 voiture / 0.85 bateau),
+  A = saut + gilet près du vendeur, X = E (interagir), B = bazooka, Y = roquette,
+  LT/LB courir, RT/RB tir, View = R (respawn) ; l'UI affiche les boutons Xbox (E->X, T->Y,
+  R->☰) dès que la manette est connectée ET manipulée (< 5 s, Input.usesGamepad)
   + **tactile smartphone** (joystick + boutons virtuels)
 - **Son** : 100 % procédural WebAudio (tirs, rotor hélico, crash) dans src/utils/Sound.js,
   moteur de voiture désactivé (`sound.engine = false`) + **musique de fond** : Gymnopédie

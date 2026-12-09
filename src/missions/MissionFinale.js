@@ -5,6 +5,7 @@ import { Npc } from '../npc/Npc.js';
 import { PoliceHelicopter } from '../vehicles/PoliceHelicopter.js';
 import { addOutline } from '../utils/Outline.js';
 import { addGun } from '../utils/Humanoid.js';
+import { Input } from '../utils/Input.js';
 
 // Mission 5 « Le Maquis de la Tour » (ÉPILOGUE, après la mission 4) : Fernand
 // révèle le dernier nom du réseau — Marius le Maquis, le patron de la
@@ -253,7 +254,7 @@ export class MissionFinale {
     if (this.canStart()) {
       el.classList.add('on');
       if (this.follow) this.follow.style.display = 'none';
-      if (this.obj) this.obj.textContent = '👑 MISSION 5 (ÉPILOGUE) — Parle à Fernand au bar du port (E)';
+      if (this.obj) this.obj.textContent = '👑 MISSION 5 (ÉPILOGUE) — Parle à Fernand au bar du port (' + Input.keyLabel('KeyE') + ')';
     } else if (this.state === 'active') {
       el.classList.add('on');
       if (this.follow) this.follow.style.display = 'block';

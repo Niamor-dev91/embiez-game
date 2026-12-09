@@ -95,10 +95,8 @@ export class Helicopter {
       else if (throttle < 0) this.speed -= h.brake * delta;
       else this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), h.friction * delta);
       this.speed = Math.max(-h.maxReverseSpeed, Math.min(h.maxSpeed, this.speed));
-      // --- Direction ---
-      let steer = 0;
-      if (Input.isDown('KeyA')) steer += 1;
-      if (Input.isDown('KeyD')) steer -= 1;
+      // --- Direction (analogique à la manette : virages progressifs) ---
+      let steer = Input.steerAxis;
       this.group.rotation.y += steer * h.turnSpeed * delta;
       // --- Montée / descente (vol stationnaire sinon) ---
       let climb = 0;
