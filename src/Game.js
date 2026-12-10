@@ -8,6 +8,7 @@ import { Ground } from './world/Ground.js';
 import { Buildings } from './world/Buildings.js';
 import { Chapel } from './world/Chapel.js';
 import { Tower } from './world/Tower.js';
+import { Lighthouse } from './world/Lighthouse.js';
 import { Vegetation } from './world/Vegetation.js';
 import { TennisCourts } from './world/TennisCourts.js';
 import { Shop } from './world/Shop.js';
@@ -219,6 +220,7 @@ export class Game {
     this.buildings = new Buildings(this.scene, this.terrain);
     this.chapel = new Chapel(this.scene, this.terrain, this.ground); // chapelle Sainte-Cécile (remplace le bâtiment OSM)
     this.tower = new Tower(this.scene, this.terrain); // tour de la Marine, au sommet (remplace le bâtiment OSM)
+    this.lighthouse = new Lighthouse(this.scene, this.ground, this.dayNight); // phare du Grand Rouveau, îlot à l'ouest
     this.vegetation = new Vegetation(this.scene, this.terrain);
     this.tennis = new TennisCourts(this.scene, this.terrain); // terrains du Racket Club
     // Aplanir le sol autour de chaque plateau de tennis : plus d’herbe ni de sable qui dépassent sous la dalle
@@ -756,6 +758,7 @@ export class Game {
     for (const p of this.pets) p.update(delta, this.player.group.position); // chats et chiens
     this.dolphins.update(delta); // banc de dauphins au large du port
     this.sea.update(delta);
+    this.lighthouse.update(delta);   // faisceau tournant du phare du Grand Rouveau (nuit)
     const onTennis = !this.vehicle && this.tennis.contains(this.player.group.position.x, this.player.group.position.z);
     // Dans la chapelle Sainte-Cécile : mains nues, PV restaurés, personne ne tire sur le joueur
     const inChapel = !this.vehicle && this.playerInChapel();

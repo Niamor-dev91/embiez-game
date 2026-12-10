@@ -10,6 +10,7 @@ export class Ground {
     this.terrain = terrain;
     this.roads = roads;
     this.platforms = []; // rectangles orientés {cx, cz, w, d, y, yaw} franchissables par le haut
+    this.discs = [];    // disques {cx, cz, r, y} : îlots hors fenêtre MNT (ex. Grand Rouveau)
   }
 
   get size() {
@@ -19,6 +20,11 @@ export class Ground {
   // Enregistre une plateforme horizontale (le sol y est au niveau y si plus haut)
   addPlatform(cx, cz, w, d, y, yaw = 0) {
     this.platforms.push({ cx, cz, w, d, y, yaw });
+  }
+
+  // Enregistre un disque de sol (îlot hors données MNT) : le sol y est au niveau y à l'intérieur
+  addDisc(cx, cz, r, y) {
+    this.discs.push({ cx, cz, r, y });
   }
 
   heightAt(x, z) {
@@ -31,6 +37,9 @@ export class Ground {
       const lx = dx * cosY - dz * sinY;
       const lz = dx * sinY + dz * cosY;
       if (Math.abs(lx) <= p.w / 2 && Math.abs(lz) <= p.d / 2 && p.y > h) h = p.y;
+    }
+    for (const d of this.discs) {
+      if (Math.hypot(x - d.cx, z - d.cz) <= d.r && d.y > h) h = d.y;
     }
     return h;
   }

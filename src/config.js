@@ -706,6 +706,32 @@ export const CONFIG = {
     },
   },
 
+  lighthouse: {             // phare du Grand Rouveau — îlot à ~1,4 km à l'ouest de l'île (hors fenêtre MNT, îlot procédural)
+    x: -1276, z: -555,      // position réelle de l'îlot (WGS84 43.080278 N, 5.7675 E -> repère île)
+    islet: { rTop: 42, rBottom: 95, top: 28, bottom: -7, flat: 3, noise: 5, rocks: 7 }, // îlot rocheux aplati au sommet
+    tower: { w: 5.5, h: 13.2, base: 1.2 },        // tour carrée de 13,20 m (plan d'exécution 1866) + soubassement
+    gallery: { over: 1.1, h: 1.3 },              // galerie à encorbellement au sommet de la tour
+    lantern: { r: 1.7, h: 2.7, dome: 1.15 },     // lanterne vitrée + coupole sombre + girouette
+    wings: { w: 9.5, d: 5.5, h: 4.6, roofH: 1.7, gap: 0.8 }, // 2 ailes (logements) de part et d'autre de la tour
+    wall: { h: 1.3, t: 0.5, margin: 7.5, gate: 3 }, // mur de clôture du plateau, ouverture à l'est (côté île)
+    pier: { len: 16, w: 3.4, side: 1 },          // petit ponton en béton côté île (est), comme sur les photos
+    beam: { len: 300, r: 10, rev: 9, period: 6, flashes: [[0, 1], [1.5, 2.5]], glow: 0.9 }, // feu blanc à 2 occultations/6 s
+    colors: {
+      tower: 0xead9c4,       // tour crème rosé (photos)
+      pierre: 0xc9b8a2,      // soubassement, bandeaux, galerie
+      aile: 0xf2ead8,        // murs des ailes
+      tuile: 0xb26a45,       // toits des ailes (tuiles terracotta)
+      lanterne: 0x2e3138,    // montants de la lanterne + coupole
+      verreNuit: 0xfff6c8,   // lanterne allumée la nuit
+      fenetre: 0x2b3038,     // fenêtres (sombres)
+      porte: 0x5a3e2b,       // porte de la tour
+      isletRock: 0x9a938a,   // falaise de l'îlot
+      isletGrass: 0x6fae4a,  // végétation du sommet de l'îlot
+      isletSand: 0xecd9a0,   // pied de l'îlot (laisse)
+      beam: 0xfff2b0,        // faisceau du feu
+    },
+  },
+
   tennis: {                  // terrains du Racket Club Île-des-Embiez (OSM sport=tennis)
     surround: 0x6fae5e,      // pourtour de la dalle, hors court (vert clair)
     court: 0x1d5c33,         // surface du court lui-même (vert foncé)
