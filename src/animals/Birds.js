@@ -178,22 +178,26 @@ export class Gull {
     this.group = this.bird.group;
     // états : fly (errance) > land (approche du posé) > float (posé) > up (remontée)
     this.state = 'fly';
+    this.stuckT = 0;      // temps passé collée à un mur (-> nouveau cap)
     this.landTimer = 8 + rand() * 22; // première pause un peu anticipée
     this.group.position.set(center.x, this.cruise, center.z);
     this.wp = this.pickWp();
     scene.add(this.group);
   }
 
-  // waypoint de vol : autour du port/côte, altitude variée
+  // waypoint de vol : autour du port/côte, altitude variée.
+  // JAMAIS dans un bâtiment (sinon la mouette fonce dans le mur et s'y bloque).
   pickWp() {
-    const a = this.rand() * Math.PI * 2;
-    const d = 12 + this.rand() * 55;
-    const near = this.rand() < 0.35; // parfois près de la maison
-    return {
-      x: this.home.x + Math.cos(a) * (near ? d * 0.4 : d),
-      z: this.home.z + Math.sin(a) * (near ? d * 0.4 : d),
-      y: this.cruise + (this.rand() * 2 - 1) * 4,
-    };
+    for (let i = 0; i < 10; i++) {
+      const a = this.rand() * Math.PI * 2;
+      const d = 12 + this.rand() * 55;
+      const near = this.rand() < 0.35; // parfois près de la maison
+      const x = this.home.x + Math.cos(a) * (near ? d * 0.4 : d);
+      const z = this.home.z + Math.sin(a) * (near ? d * 0.4 : d);
+      if (pointBlocked(x, z, this.colliders, 0.6)) continue;
+      return { x, z, y: this.cruise + (this.rand() * 2 - 1) * 4 };
+    }
+    return { x: this.home.x, z: this.home.z, y: this.cruise + 6 }; // repli dégagé
   }
 
   // spot où se poser : l'eau (il flotte), un ponton ou la plage, jamais
@@ -261,8 +265,8 @@ export class Gull {
       this.group.rotation.x = 0.15;
       this.flapPhase += delta * 14;
       setWings(this.bird, 0.4 + Math.sin(this.flapPhase) * 0.45);
-      // à basse altitude, il contourne les bâtiments au lieu de les traverser
-      if (pos.y < 6) resolveCollisions(pos, 0.25, this.colliders);
+      // il contourne les bâtiments au lieu de les traverser (toute altitude)
+      resolveCollisions(pos, 0.25, this.colliders);
       if (s.dist < 1.6 && Math.abs(pos.y - this.spot.y) < 0.25) {
         this.state = 'float';
         this.floatT = 5 + this.rand() * 9;
@@ -275,6 +279,7 @@ export class Gull {
     if (this.state === 'up') {
       // remontée en altitude après le posé
       const s = steer(this.group, this.wp, this.speed, 1.2, delta);
+      resolveCollisions(pos, 0.3, this.colliders); // jamais dans un mur
       pos.y = Math.min(this.wp.y, pos.y + 2.6 * delta);
       this.group.rotation.z = Math.max(-0.5, Math.min(0.5, -s.turn * 0.5));
       this.group.rotation.x = -0.12;
@@ -289,6 +294,12 @@ export class Gull {
 
     // errance : virages bancaires, battements entrecoupés de planés
     const s = steer(this.group, this.wp, this.speed, 0.9, delta);
+    // jamais dans un mur : on glisse le long des façades ; si on reste
+    // coincée contre un bâtiment, on prend un nouveau waypoint
+    if (resolveCollisions(pos, 0.3, this.colliders)) {
+      this.stuckT += delta;
+      if (this.stuckT > 1.5) { this.wp = this.pickWp(); this.stuckT = 0; }
+    } else this.stuckT = 0;
     pos.y += (this.wp.y - pos.y) * Math.min(1, 0.8 * delta);
     this.group.rotation.z = Math.max(-0.45, Math.min(0.45, -s.turn * 0.6));
     const cycle = this.flapDur + this.glideDur;
