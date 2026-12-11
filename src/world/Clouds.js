@@ -13,6 +13,7 @@ export class Clouds {
     const rand = mulberry32(1234);
     const c = CONFIG.sky.clouds;
     const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.92 });
+    this.mat = mat; // teinte pilotée par Weather (gris foncé pendant l'orage)
     this.list = [];
     for (let i = 0; i < c.count; i++) {
       const g = new THREE.Group();
@@ -39,6 +40,11 @@ export class Clouds {
         maxScale: 0.7 + rand() * 0.7,
       });
     }
+  }
+
+  // Teinte des nuages (0xffffff par défaut, gris plomb pendant l'orage)
+  setColor(color) {
+    this.mat.color.set(color);
   }
 
   update(delta) {

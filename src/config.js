@@ -14,6 +14,8 @@ export const CONFIG = {
     jetskiFile: 'sounds/jetski-engine.mp3', // moteur de jet ski, enregistrement CC0 (voir public/sounds/CREDITS.txt)
     jetskiVolume: 0.55, // volume du moteur de jet ski (playbackRate = régime selon la vitesse)
     musicVolume: 0.3,   // volume de la musique de fond
+    rainVolume: 0.10,    // boucle de pluie pendant l'orage
+    thunderVolume: 1.0, // tonnerre (one-shot, après l'éclair) — max : doit s'entendre même sur petits HP
   },
 
   // --- Rendu ---
@@ -585,6 +587,32 @@ export const CONFIG = {
     ambientDay: 0.8,
     ambientNight: 0.25,
     headlightIntensity: 120, // phares de voiture (SpotLight, candela)
+  },
+
+  // --- Météo : 1 jour sur N est un jour d'orage (src/world/Weather.js) ---
+  weather: {
+    stormEvery: 4,          // 1 jour d'orage tous les 4 jours (dayIndex % 4 === 3)
+    sky: 0x3a4148,          // ciel d'orage (gris plomb)
+    sea: 0x14303e,          // mer d'orage
+    fogNear: 60,            // brouillard dense pendant l'orage (m)
+    fogFar: 800,
+    sunDim: 0.3,            // soleil voilé pendant l'orage
+    ambientDim: 0.6,        // ambiance assombrie
+    cloudColor: 0x23262b,   // nuages quasi noirs
+    rainCount: 2200,         // nombre de gouttes (traînées) autour de la caméra
+    rainHalf: 35,           // demi-largeur du volume de pluie autour de la caméra (m)
+    rainTop: 26,            // hauteur max de pluie au-dessus de la caméra (m)
+    rainBottom: -18,       // hauteur min sous la caméra (m)
+    rainSpeed: 20,           // vitesse de chute (m/s)
+    rainWind: 7,            // vent latéral (m/s) : la pluie tombe en biais
+    rainLen: 0.7,           // longueur des traînées de gouttes (m)
+    rainColor: 0x9fb8cc,
+    rainOpacity: 0.45,
+    boltEveryMin: 3,        // délai mini entre deux éclairs (s)
+    boltEveryMax: 9,        // délai maxi entre deux éclairs (s)
+    boltBoost: 5,           // intensité ajoutée aux lumières pendant l'éclair
+    thunderDelayMin: 0.5,  // délai du tonnerre après l'éclair (s, simule la distance)
+    thunderDelayMax: 2.8,
   },
 
   // --- Codes de triche (tapés au clavier) ---

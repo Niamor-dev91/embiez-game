@@ -12,6 +12,14 @@ export class DayNight {
     this.game = game;
     this.timeOfDay = 0.3; // 0..1, 0.25 = midi ; on démarre en journée
     this.isNight = false;
+    this.totalTime = 0;    // secondes écoulées depuis le début (pour compter les JOURS)
+    this.dayIndex = 0;      // n° du jour en cours (0 = 1er jour)
+  }
+
+  // Un jour sur CONFIG.weather.stormEvery est un jour d'orage (le dernier du bloc)
+  isStormDay() {
+    const n = CONFIG.weather.stormEvery;
+    return this.dayIndex % n === n - 1;
   }
 
   // Lumières + corps célestes (appelé depuis Game.initScene : la scène existe)
@@ -61,6 +69,8 @@ export class DayNight {
     const d = CONFIG.dayNight;
     const cycle = (d.dayMinutes + d.nightMinutes) * 60; // 24 min
     this.timeOfDay = (this.timeOfDay + delta / cycle) % 1;
+    this.totalTime += delta;
+    this.dayIndex = Math.floor(this.totalTime / cycle);
     // Le jour va de dayStartHour (8h, lever à l'Est) à +12h (20h, coucher à l'Ouest)
     const dayStart = d.dayStartHour / 24;
     const a = ((((this.timeOfDay - dayStart) % 1) + 1) % 1) * Math.PI * 2; // 0 au lever, π au coucher

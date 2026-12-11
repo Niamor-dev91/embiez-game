@@ -30,7 +30,7 @@ src/main.js           point d'entrée, expose window.__game (debug console F12)
 src/Game.js           classe Game : chef d'orchestre (init monde, boucle, entrées, véhicules)
 src/config.js         CONFIG : tous les paramètres
 src/world/            Terrain, Sea, Roads, Buildings, Vegetation, Ground, Pickups, Chapel,
-                      TennisCourts, Clouds, DayNight (cycle jour/nuit), Shop (boutique),
+                      TennisCourts, Clouds, DayNight (cycle jour/nuit + compteur de jours), Weather (météo : orage 1 jour sur 4), Shop (boutique),
                       BuyableHouse (maison achetable) + data/
 src/animals/          Horse (chevaux en champ + findField), Birds (goélands/pigeons/cormorans),
                       Dolphins (banc de dauphins), Pets (chats/chiens)
@@ -81,6 +81,10 @@ public/music/         musique de fond + CREDITS.txt (servie telle quelle par Vit
   tir en orbite si recherché, tombe et brûle à 0 PV, projecteur la nuit)
 - **Cycle jour/nuit** 24 min (12 min jour / 12 min nuit, progressif) : soleil et lune
   visibles Est->Ouest, 400 étoiles la nuit, 1 fenêtre sur 5 allumée, phares des voitures
+- **Météo : 1 jour sur 4 est un jour d'orage** (dernier jour de chaque bloc de 4, cf.
+  `dayIndex` dans DayNight) : ciel plomb, brouillard dense, pluie autour de la caméra,
+  éclairs + tonnerre (délai = distance), nuages noirs, HUD « ⛈ ORAGE » ; cheat `orage` pour
+  avancer au prochain jour d'orage (`__game.dayNight.totalTime = d * 1440` aussi)
 - **12 nuages** blancs dans le ciel qui apparaissent, grossissent, dérivent (0,67 m/s),
   rétrécissent et disparaissent (cycle 75-150 s)
 - **Mission 1 "Le bar du port"** (se lance au lancement du jeu) : parler à Fernand (cylindre

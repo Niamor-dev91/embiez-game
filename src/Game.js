@@ -40,6 +40,7 @@ import { MissionInterception } from './missions/MissionInterception.js';
 import { MissionFinale } from './missions/MissionFinale.js';
 import { Clouds } from './world/Clouds.js';
 import { DayNight } from './world/DayNight.js';
+import { Weather } from './world/Weather.js';
 
 import { Helicopter, findHilltop } from './vehicles/Helicopter.js';
 import { DebugCamera } from './utils/DebugCamera.js';
@@ -108,8 +109,13 @@ export class Game {
         this.applyMariusCheat();
         this.cheatBuffer = '';
       }
+      if (this.cheatBuffer === 'orage') { // cheat : avancer au prochain jour d'orage
+        this.cheatOrage();
+        this.cheatBuffer = '';
+      }
     });
     window.moula = () => this.applyMoulaCheat(); // console : moula()
+    window.orage = () => this.cheatOrage(); // console : orage() = prochain jour d'orage
     window.filature = () => this.applyFilatureCheat(); // console : filature() = mission 1 validée
     window.caisses = () => this.applyCaissesCheat(); // console : caisses() = missions 1+2 validées
     window.poursuite = () => this.applyPoursuiteCheat(); // console : poursuite() = missions 1+2+3 validées
@@ -178,12 +184,14 @@ export class Game {
     this.dayNight.setup(this.scene);
 
     this.clouds = new Clouds(this.scene); // petits nuages animés dans le ciel
+    this.weather = new Weather(this);   // météo : pluie/éclairs un jour sur 4 (cf. config.weather)
   }
 
   // Heure du monde (0..1, 0.25 = midi) et nuit : portées par le cycle jour/nuit
   get timeOfDay() { return this.dayNight.timeOfDay; }
   set timeOfDay(v) { this.dayNight.timeOfDay = v; }
   get isNight() { return this.dayNight.isNight; }
+  get dayIndex() { return this.dayNight.dayIndex; } // n° du jour en cours (météo : orage 1 jour sur 4)
   // Échanges de tennis en cours (porté par le mini-jeu, lu par le HUD)
   get rally() { return this.tennisCtl.rally; }
 
@@ -617,6 +625,7 @@ export class Game {
     // Maison reverrouillée (porte fermée) après un restart
     if (this.house) this.house.relock();
     this.timeOfDay = 0.3; // retour au matin
+    this.dayNight.totalTime = 0; // et on repart au jour 1 (météo)
     this.notice = '';
     this.noticeTimer = 0;
   }
@@ -629,6 +638,19 @@ export class Game {
   nearShopKeeper() { return this.shop ? this.shop.near() : false; }
   openShopUi() { if (this.shop) this.shop.openUi(); }
   closeShopUi() { if (this.shop) this.shop.closeUi(); }
+
+  // Cheat "orage" : avance le temps jusqu'au prochain jour d'orage (1 jour sur 4)
+  cheatOrage() {
+    const dn = this.dayNight;
+    const cycle = (CONFIG.dayNight.dayMinutes + CONFIG.dayNight.nightMinutes) * 60;
+    const n = CONFIG.weather.stormEvery;
+    let d = dn.dayIndex + 1;
+    while (d % n !== n - 1) d++; // prochain jour d'orage
+    dn.totalTime = d * cycle + 1;
+    dn.timeOfDay = 0.4; // ~9h30 : en pleine journée pour bien voir l'orage
+    this.notice = '⛈ Orage ! On avance au jour ' + (d + 1) + ' (1 jour sur ' + n + ')';
+    this.noticeTimer = 5;
+  }
 
   // Cheat "moula" : +200 000 € à la bourse (taper "moula" dans le jeu, ou moula() en console)
   applyMoulaCheat() {
@@ -765,6 +787,7 @@ export class Game {
     pollGamepad(); // manette (ex. Xbox) relue à chaque mise à jour
     this.dayNight.update(delta);   // cycle jour/nuit (ciel, lumières, phares)
     this.clouds.update(delta);     // cycle de vie des nuages
+    this.weather.update(delta);      // météo (jour d'orage : pluie, brouillard, éclairs)
     for (const h of this.horses) h.update(delta); // chevaux dans le champ
     for (const b of this.birds) b.update(delta, this.player.group.position); // goélands, pigeons, cormorans
     for (const p of this.pets) p.update(delta, this.player.group.position); // chats et chiens

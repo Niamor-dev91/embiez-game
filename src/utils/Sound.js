@@ -182,6 +182,85 @@ export class Sound {
     this.jetskiEl.pause();
   }
   // --- Crash (hélicoptère qui s'écrase au sol) : grosse explosion ---
+  // --- Pluie en boucle (jour d'orage) : bruit blanc filtré, volume doux ---
+  rainOn() {
+    if (!this.enabled || this.rain) return;
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf; src.loop = true;
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 900;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200;
+    const g = ctx.createGain();
+    g.gain.value = 0;
+    src.connect(hp); hp.connect(lp); lp.connect(g); g.connect(this.master);
+    src.start();
+    g.gain.linearRampToValueAtTime(this.cfg.rainVolume, ctx.currentTime + 0.8);
+    this.rain = { src, g };
+  }
+
+  rainOff() {
+    if (!this.rain) return;
+    const r = this.rain;
+    this.rain = null;
+    r.g.gain.linearRampToValueAtTime(0, this.ctx.currentTime + 0.5);
+    setTimeout(() => { try { r.src.stop(); } catch (_) { /* déjà stoppé */ } }, 700);
+  }
+
+  // --- Tonnerre one-shot, joué `delay` secondes après l'éclair (simule la distance).
+  // Hauteur ALÉATOIRE à chaque éclair : les fréquences ci-dessous sont des MAXIMA
+  // (jamais plus aigu qu'avant) ; tire au sort entre une borne basse et ce max,
+  // pour varier entre grondement sourd et roulement plus présent. ---
+  thunder(delay = 1, volume = 1) {
+    if (!this.enabled) return;
+    // tirages aléatoires (max = réglage précédent, inchangé)
+    const lpF = 250 + Math.random() * 450;      // lowpass 250..700 Hz
+    const bpF = 200 + Math.random() * 700;        // bandpass médium 200..900 Hz
+    const pr1 = 0.3 + Math.random() * 0.5;      // playbackRate grondement 0.3..0.8
+    const pr2 = 0.45 + Math.random() * 0.45;      // playbackRate couche médium 0.45..0.9
+    const subStart = 45 + Math.random() * 45;    // sub 45..90 Hz
+    const subEnd = subStart * (35 / 90);         // même chute proportionnelle qu'avant
+    setTimeout(() => {
+      const ctx = this.ctx;
+      const t = ctx.currentTime;
+      const v = this.cfg.thunderVolume * volume;
+      // grondement principal, large bande
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuf;
+      src.playbackRate.value = pr1;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = lpF;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(v, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 3.0);
+      src.connect(lp); lp.connect(g); g.connect(this.master);
+      src.start(t); src.stop(t + 3.2);
+      // couche médium (le "roulement" qui passe sur les petites enceintes)
+      const src2 = ctx.createBufferSource();
+      src2.buffer = this.noiseBuf;
+      src2.playbackRate.value = pr2;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = bpF;
+      bp.Q.value = 0.6;
+      const g1 = ctx.createGain();
+      g1.gain.setValueAtTime(v * 0.7, t);
+      g1.gain.exponentialRampToValueAtTime(0.001, t + 1.6);
+      src2.connect(bp); bp.connect(g1); g1.connect(this.master);
+      src2.start(t); src2.stop(t + 1.8);
+      // sub grave qui tombe
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(subStart, t);
+      o.frequency.exponentialRampToValueAtTime(subEnd, t + 2.0);
+      const g2 = ctx.createGain();
+      g2.gain.setValueAtTime(v * 0.8, t);
+      g2.gain.exponentialRampToValueAtTime(0.001, t + 2.2);
+      o.connect(g2); g2.connect(this.master);
+      o.start(t); o.stop(t + 2.4);
+    }, delay * 1000);
+  }
+
   crash() {
     if (!this.enabled) return;
     const t = this.ctx.currentTime;
