@@ -58,6 +58,9 @@ public/music/         musique de fond + CREDITS.txt (servie telle quelle par Vit
 - Clavier : toujours `event.code` (KeyW = Z en AZERTY), jamais `event.key`
 - Caméra : F8 bascule FPS joueur / caméra debug libre ; souris en pointer lock
 - Debug console : `window.__game` (ex. `__game.tp(x, z)`, `__game.timeOfDay = 0` pour la nuit)
+- Piège collisions : l'index spatial (`attachSpatialIndex`, src/utils/Collisions.js) doit enregistrer
+  chaque boîte orientée dans les cellules de son **AABB monde (yaw inclus)** — sinon un bâtiment
+  pivoté a des pans de mur entiers hors de l'index et on les traverse (joueur ET caméra 3e personne).
 
 ## Fonctionnalités actuelles
 - **Terrain réel** de l'île (RGE ALTI 5 m IGN, 2000x2000 m) + décor OSM (routes, 160 bâtiments

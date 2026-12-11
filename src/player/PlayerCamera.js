@@ -2,20 +2,26 @@ import * as THREE from 'three';
 
 import { CONFIG } from '../config.js';
 import { Input } from '../utils/Input.js';
+import { resolveCollisions } from '../utils/Collisions.js';
 
 // Caméra du joueur :
 // - à pied = FPS : la caméra est aux yeux du joueur (eyeHeight), rotation
 //   yaw/pitch à la souris (pointer lock) ou aux flèches
 // - en véhicule = 3e personne : orbite derrière la cible, suivi adouci (lerp),
-//   sans jamais traverser le sol.
+//   sans jamais traverser le sol NI les bâtiments : les boîtes orientées
+//   (murs, troncs, clôtures) la repoussent, et les bâtiments CREUX (boutique,
+//   maison achetable : leurs murs sont percés d'une porte) comptent comme un
+//   volume PLEIN pour elle — sinon la caméra se glisse par la porte ouverte.
 
 export class PlayerCamera {
 
-  constructor(canvas, camera, player, ground) {
+  constructor(canvas, camera, player, ground, colliders = null, solidBoxes = null) {
     this.canvas = canvas;
     this.camera = camera;
     this.player = player;
     this.ground = ground; // sol solide (terrain + pontons)
+    this.colliders = colliders; // boîtes des bâtiments (optionnel) : anti-traversée
+    this.solidBoxes = solidBoxes; // bâtiments creux (boutique, maison) : volume plein pour la caméra
     this.target = player.group; // cible suivie : joueur, ou véhicule (Game switch)
     this.driverView = false;    // true = FPV au poste de conduite (voiture)
     this.heightOffset = 0;      // surhaussement du point visé (par véhicule, ex. train)
@@ -111,8 +117,27 @@ export class PlayerCamera {
       target.y + c.height + this.heightOffset + Math.sin(this.pitch) * c.distance,
       target.z + Math.cos(this.yaw) * cp * c.distance
     );
+    // Anti-traversée des bâtiments : la position souhaitée est repoussée hors
+    // des boîtes orientées (murs, troncs, clôtures...) ET hors des volumes des
+    // bâtiments creux (boutique, maison achetable) AVANT le suivi — la caméra
+    // glisse le long des façades au lieu d'y entrer. Au-dessus d'un toit
+    // (maxY), on passe (la caméra survole les bâtiments).
+    if (this.colliders || this.solidBoxes) {
+      const dp = { x: desired.x, y: desired.y, z: desired.z };
+      if (this.colliders) resolveCollisions(dp, c.collisionRadius, this.colliders);
+      if (this.solidBoxes) resolveCollisions(dp, c.collisionRadius, this.solidBoxes);
+      desired.set(dp.x, dp.y, dp.z);
+    }
     // Suivi adouci
     this.camera.position.lerp(desired, 1 - Math.exp(-c.lerpSpeed * delta));
+    // Rattrapage : si la caméra se retrouve malgré tout dans une boîte
+    // (rotation forcée rapide), on la repousse immédiatement hors des murs
+    if (this.colliders || this.solidBoxes) {
+      const p = { x: this.camera.position.x, y: this.camera.position.y, z: this.camera.position.z };
+      if (this.colliders) resolveCollisions(p, c.collisionRadius, this.colliders);
+      if (this.solidBoxes) resolveCollisions(p, c.collisionRadius, this.solidBoxes);
+      this.camera.position.set(p.x, p.y, p.z);
+    }
     // La caméra ne traverse pas le sol
     const groundY = this.ground.heightAt(this.camera.position.x, this.camera.position.z);
     if (this.camera.position.y < groundY + 0.3) this.camera.position.y = groundY + 0.3;

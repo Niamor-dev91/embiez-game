@@ -276,7 +276,19 @@ export class Game {
     this.dolphins = new DolphinPod(this.scene, this.ground);
     this.player = new Player(this.scene, this.ground, colliders);
     this.player.group.visible = false; // FPS : le perso est caché, l'arme = view model revolver
-    this.playerCamera = new PlayerCamera(this.canvas, this.camera, this.player, this.ground);
+    // Bâtiments "creux" (murs percés d'une porte) : volume PLEIN pour la
+    // caméra — sinon elle se glisse par la porte ouverte et voit l'intérieur
+    // (boutique, maison achetable, chapelle Sainte-Cécile)
+    const chapelBox = this.chapel && {
+      cx: CONFIG.chapel.x, cz: CONFIG.chapel.z,
+      w: CONFIG.chapel.w, d: CONFIG.chapel.d, yaw: CONFIG.chapel.yaw,
+      // plafond du volume : dallage + murs + toit (les colliders de la chapelle
+      // n'ont pas de maxY) — au-dessus, la caméra survole librement
+      maxY: (CONFIG.chapel.floorRise || 0) + (CONFIG.chapel.wallH || 6) + 4,
+    };
+    const solidBoxes = [this.shop && this.shop.house, this.house && this.house.house, chapelBox]
+      .filter(Boolean);
+    this.playerCamera = new PlayerCamera(this.canvas, this.camera, this.player, this.ground, this.colliders, solidBoxes);
     this.revolver = new Revolver(this.scene, this.camera); // view model attaché à la caméra
     this.bazooka = new Bazooka(this.scene, this.camera);   // view model bazooka (acheté à la boutique)
     this.bazooka.group.visible = false;

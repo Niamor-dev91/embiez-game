@@ -49,9 +49,17 @@ export function attachSpatialIndex(colliders, cell = 16) {
   const grid = new Map();
   const key = (i, j) => (i + 2048) * 8192 + (j + 2048);
   for (const c of colliders) {
-    const hw = (c.w || 0) / 2, hd = (c.d || 0) / 2;
-    const i0 = Math.floor((c.cx - hw) / cell), i1 = Math.floor((c.cx + hw) / cell);
-    const j0 = Math.floor((c.cz - hd) / cell), j1 = Math.floor((c.cz + hd) / cell);
+    // Demi-étendues MONDE de la boîte orientée (le yaw agrandit l'empreinte) :
+    // sans ça, une boîte pivotée est enregistrée dans les cellules de son
+    // empreinte non pivotée et des zones entières du mur n'ont AUCUNE
+    // collision (le joueur et la caméra la traversent).
+    const yaw = c.yaw || 0;
+    const absCos = Math.abs(Math.cos(yaw));
+    const absSin = Math.abs(Math.sin(yaw));
+    const ew = absCos * ((c.w || 0) / 2) + absSin * ((c.d || 0) / 2);
+    const ed = absSin * ((c.w || 0) / 2) + absCos * ((c.d || 0) / 2);
+    const i0 = Math.floor((c.cx - ew) / cell), i1 = Math.floor((c.cx + ew) / cell);
+    const j0 = Math.floor((c.cz - ed) / cell), j1 = Math.floor((c.cz + ed) / cell);
     for (let i = i0; i <= i1; i++) {
       for (let j = j0; j <= j1; j++) {
         const k = key(i, j);
