@@ -63,7 +63,7 @@ export class Game {
 
   constructor(canvas) {
     this.canvas = canvas;
-    this.clock = new THREE.Clock();
+    this.timer = new THREE.Timer(); // remplace THREE.Clock (déprécié depuis r167) : update() à chaque frame, puis getDelta()
     this.hud = new Hud(this); // HUD (texte, mini-carte, boussole, overlays) — cf. src/ui/Hud.js
     this.sound = new Sound(); // sons procéduraux (WebAudio)
     this.fireCooldown = 0;
@@ -1228,14 +1228,15 @@ export class Game {
     });
     this.notice = '';
     this.noticeTimer = 0;
-    this.clock.start();
+    this.timer.update(); // amorçage
     this.loop();
   }
 
   loop() {
     requestAnimationFrame(() => this.loop());
     // On plafonne le delta pour éviter les gros sauts (onglet en arrière-plan)
-    const delta = Math.min(this.clock.getDelta(), 0.1);
+    this.timer.update();
+    const delta = Math.min(this.timer.getDelta(), 0.1);
     this.update(delta);
     this.renderer.render(this.scene, this.camera);
   }
