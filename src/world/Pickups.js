@@ -136,6 +136,7 @@ export class Pickups {
       const d = Math.hypot(playerPos.x - it.pos.x, playerPos.z - it.pos.z);
       if (d >= p.pickupDistance) continue;
       if (it.kind === 'ammo') {
+        if (!revolver) continue; // pas encore de révolver : la boîte reste pour plus tard
         // La boîte remplit le STOCK de balles (pas le chargeur directement)
         const before = revolver.reserve;
         revolver.reserve = Math.min(revolver.maxReserve, revolver.reserve + p.ammoBoxAmount);

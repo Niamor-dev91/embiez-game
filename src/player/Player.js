@@ -26,6 +26,7 @@ export class Player {
     this.money = 0; // bourse en euros (gagnée via les missions, ex. livraison de pastis)
     this.armor = 0; // points de bouclier (gilet pare-balles boutique), prioritaires sur les PV
     this.hasBazooka = false; // bazooka acheté à la boutique (1000 €)
+    this.hasRevolver = false; // révolver gagné à la mission 1 — au départ : mains nues uniquement
     this.alive = true;
     this.createMesh();
 
@@ -129,6 +130,7 @@ export class Player {
     this.money = 0; // restart complet : la bourse repart à zéro
     this.armor = 0; // idem pour le bouclier
     this.hasBazooka = false; // idem pour le bazooka
+    this.hasRevolver = false; // idem : le révolver se regagne à la mission 1
     this.alive = true;
     this.vy = 0;
     this.swimming = false;

@@ -192,7 +192,7 @@ export class MissionBarDuPort {
     this.docker = d;
     // La filature se fait DE NUIT : on saute directement à 22h
     g.timeOfDay = cfg.nightTime;
-    g.notice = 'Fernand : "Ce docker vidange un cargo louche… Suis-le jusqu\'au hangar, SANS te faire repérer ! Garde au moins 10 m et reste dans son dos." 🌙';
+    g.notice = 'Fernand : "Ce docker vidange un cargo louche… Suis-le jusqu\'au hangar, SANS te faire repérer ! Garde au moins 10 m et reste dans son dos. Récompense : +' + cfg.reward + ' € et 🔫 TON RÉVOLVER." 🌙';
     g.noticeTimer = 9;
     console.log('[Mission1] filature lancée : docker parti de (' + sx.toFixed(0) + ', ' + sz.toFixed(0) + ')');
   }
@@ -218,9 +218,10 @@ export class MissionBarDuPort {
     this.doneTimer = 8;
     this.dockerLeaveTimer = 6; // le docker "entre" dans le hangar : effacé après
     g.player.money += this.cfg.reward;
-    g.notice = 'MISSION RÉUSSIE ! 🕵️ +' + this.cfg.reward + ' € — le docker est rentré dans le hangar du port.';
+    g.unlockRevolver(); // récompense : le révolver
+    g.notice = 'MISSION RÉUSSIE ! 🕵️ +' + this.cfg.reward + ' € + 🔫 RÉVOLVER gagné — le docker est rentré dans le hangar du port.';
     g.noticeTimer = 10;
-    console.log('[Mission1] succès : +' + this.cfg.reward + ' €');
+    console.log('[Mission1] succès : +' + this.cfg.reward + ' € + révolver');
   }
 
   fail(msg) {
@@ -404,7 +405,7 @@ export class MissionBarDuPort {
     } else if (this.state === 'done') {
       if (this.doneTimer > 0) {
         el.classList.add('on');
-        if (this.obj) this.obj.textContent = '✅ Mission 1 réussie ! +' + this.cfg.reward + ' €';
+        if (this.obj) this.obj.textContent = '✅ Mission 1 réussie ! +' + this.cfg.reward + ' € + 🔫 révolver';
         if (this.follow) this.follow.style.display = 'none';
       } else if (this.next && this.next.wantsBanner()) {
         this.next.updateUi(); // la mission suivante prend le bandeau (chaîne)

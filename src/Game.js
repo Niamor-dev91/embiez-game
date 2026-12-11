@@ -583,7 +583,7 @@ export class Game {
     if (this.vehicle) this.exitVehicle();
     this.burnAcc = 0;        // plus de brûlure (on sort du véhicule)
     this.player.respawn();   // retour au spawn, PV max
-    this.revolver.reset();   // chargeur plein + stock de balles max
+    if (this.player.hasRevolver) this.revolver.reset(); // chargeur plein + stock max (si possédé)
     this.bazooka.reset();    // bazooka plus possédé après un KO
     this.rocketsCtl.clear(); // roquettes en vol effacées
     this.weapon = 'fist';      // arme de départ : mains nues
@@ -663,6 +663,7 @@ export class Game {
   applyFilatureCheat() {
     if (!this.mission1) return;
     this.mission1.forceDone();
+    this.unlockRevolver(); // la mission 1 donne le révolver
     this.notice = 'Cheat : mission 1 validée ! La mission 2 t\'attend chez Fernand.';
     this.noticeTimer = 6;
   }
@@ -674,6 +675,7 @@ export class Game {
     if (!this.mission2) return;
     if (this.mission1 && this.mission1.state !== 'done') this.mission1.forceDone();
     this.mission2.forceDone();
+    this.unlockRevolver();
     this.notice = 'Cheat : missions 1 et 2 validées ! La mission 3 t\'attend chez Fernand.';
     this.noticeTimer = 6;
   }
@@ -684,6 +686,7 @@ export class Game {
     if (this.mission1 && this.mission1.state !== 'done') this.mission1.forceDone();
     if (this.mission2 && this.mission2.state !== 'done') this.mission2.forceDone();
     this.mission3.forceDone();
+    this.unlockRevolver();
     this.notice = 'Cheat : missions 1 à 3 validées ! La mission 4 t\'attend chez Fernand.';
     this.noticeTimer = 6;
   }
@@ -696,6 +699,7 @@ export class Game {
       if (m && m.state !== 'done') m.forceDone();
     }
     this.mission4.forceDone();
+    this.unlockRevolver();
     this.notice = 'Cheat : missions 1 à 4 validées ! L\'ÉPILOGUE t\'attend chez Fernand. 👑';
     this.noticeTimer = 6;
   }
@@ -704,6 +708,7 @@ export class Game {
   applyMariusCheat() {
     if (!this.mission5) return;
     if (this.mission5.state !== 'done') this.mission5.forceDone();
+    this.unlockRevolver();
     this.notice = 'Cheat : épilogue validé — Marius est tombé sans combattre. 🎉';
     this.noticeTimer = 6;
   }
@@ -945,7 +950,7 @@ export class Game {
       this.bazooka.update(delta);
 
       // Ramassage des pickups (munitions / pastis) au contact
-      const msg = this.pickups.update(delta, this.player.group.position, this.player, this.revolver);
+      const msg = this.pickups.update(delta, this.player.group.position, this.player, this.player.hasRevolver ? this.revolver : null);
       if (msg) {
         this.notice = msg;
         this.noticeTimer = 2.5;
@@ -1141,7 +1146,23 @@ export class Game {
   // (drive-by) : le joueur est exposé, assis dessus. Ailleurs : non.
   canUseWeapons() { return !this.vehicle || this.vehicle.type === 'jetski'; }
 
-  weaponSlots() { return CONFIG.weapon.slots.filter((w) => w !== 'bazooka' || this.player.hasBazooka); }
+  // Débloque le révolver (récompense de la mission 1, ou cheats de mission) :
+  // au départ le joueur n'a que ses poings.
+  unlockRevolver() {
+    if (!this.player.hasRevolver) {
+      this.player.hasRevolver = true;
+      this.revolver.reset(); // chargeur plein + réserve max
+    }
+    this.weapon = 'revolver';
+    this.renderWeaponUi();
+    this.notice = '🔫 Révolver débloqué ! ' + this.revolver.ammo + '/' + this.revolver.maxAmmo + ' balles, réserve ' + this.revolver.reserve + '/' + this.revolver.maxReserve;
+    this.noticeTimer = 5;
+  }
+
+  weaponSlots() {
+    return CONFIG.weapon.slots.filter((w) => (w !== 'bazooka' || this.player.hasBazooka)
+      && (w !== 'revolver' || this.player.hasRevolver)); // révolver = récompense mission 1
+  }
 
   // Passe à l'arme suivante dans le sélecteur (bouton 🔫 tactile, tap)
   cycleWeapon() {
@@ -1171,7 +1192,7 @@ export class Game {
     this.renderWeaponUi();
   }
   closeWeaponUi(equip) {
-    if (equip) this.weapon = this.weaponSlots()[this.weaponUiSel] || 'revolver';
+    if (equip) this.weapon = this.weaponSlots()[this.weaponUiSel] || this.weaponSlots()[0] || 'fist';
     this.weaponUiOpen = false;
     this.weaponUiTimer = 0;
     this.renderWeaponUi();

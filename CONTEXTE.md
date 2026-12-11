@@ -65,7 +65,8 @@ public/music/         musique de fond + CREDITS.txt (servie telle quelle par Vit
 ## Fonctionnalités actuelles
 - **Terrain réel** de l'île (RGE ALTI 5 m IGN, 2000x2000 m) + décor OSM (routes, 160 bâtiments
   orientés avec fenêtres, 500 pins, 17 pontons solides) ; sol peint façon WW (sable < 3 m)
-- **Joueur FPS** : revolver façon XIII (6 balles + stock 30, rechargement auto),
+- **Joueur FPS** : mains nues au départ (✊) ; **révolver façon XIII** (6 balles + stock 30,
+  rechargement auto) gagné en réussissant la mission 1 (ou via les cheats de mission : `hasRevolver`),
   ZQSD + Shift courir + Espace sauter, **nage** en eau profonde (> 1,55 m : tête à la
   surface, 3 m/s), PNJ style XIII (3 variantes dont 1 femme)
 - **200 civils** sur les chemins OSM + **5 policiers** qui poursuivent et tirent si le
