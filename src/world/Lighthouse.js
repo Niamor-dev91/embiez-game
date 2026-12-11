@@ -98,10 +98,13 @@ export class Lighthouse {
     for (const s of [-1, 1]) {
       const wx = s * (tw.w / 2 + wg.gap + wg.w / 2);
       E(box(wg.w, wg.h, wg.d, aile), wx, yTop + wg.h / 2, 0);
-      // toit à 2 pans (prisme triangulaire) le long de l'aile
+      // toit à 2 pans (prisme triangulaire) le long de l'aile : la forme est dans le
+      // plan XY (x = profondeur du toit, y = hauteur), extrudée selon Z qui devient
+      // l'axe X monde après rotation y = PI/2 ; le x local se projette en -Z monde,
+      // donc le prisme se centre en z = 0 (et non décalé d'une demi-profondeur)
       const tri = new THREE.Shape();
       tri.moveTo(-wg.d / 2 - 0.4, 0); tri.lineTo(wg.d / 2 + 0.4, 0); tri.lineTo(0, wg.roofH); tri.closePath();
-      E(new THREE.Mesh(new THREE.ExtrudeGeometry(tri, { depth: wg.w + 0.5, bevelEnabled: false }), tuile), wx - (wg.w + 0.5) / 2, yTop + wg.h, -wg.d / 2 - 0.4, 0, Math.PI / 2, 0);
+      E(new THREE.Mesh(new THREE.ExtrudeGeometry(tri, { depth: wg.w + 0.5, bevelEnabled: false }), tuile), wx - (wg.w + 0.5) / 2, yTop + wg.h, 0, 0, Math.PI / 2, 0);
       // fenêtres sur la façade est des ailes
       for (const f of [-0.3, 0.3]) {
         E(box(0.8, 1.2, 0.12, fenetre), wx + s * (wg.w / 2 + 0.02), yTop + 2.4, wg.d * f);
