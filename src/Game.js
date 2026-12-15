@@ -22,6 +22,7 @@ import { Npc, pickRoads, pickPoliceRoads, nearestRoadPoint } from './npc/Npc.js'
 import { loadPnjModels } from './npc/GltfModels.js';
 import { MissionHeli } from './missions/MissionHeli.js';
 import { Car } from './vehicles/Car.js';
+import { Infernus } from './vehicles/Infernus.js';
 import { TrafficCar, pickTrafficRoads } from './vehicles/TrafficCar.js';
 import { initVehicleHealth, damageVehicle, updateVehicleFx } from './vehicles/VehicleHealth.js';
 import { Boat, dockSpots } from './vehicles/Boat.js';
@@ -336,6 +337,16 @@ export class Game {
     park.x += Math.sin(park.yaw) * 6;
     park.z += Math.cos(park.yaw) * 6;
     this.car = new Car(this.scene, this.ground, colliders, park);
+    // Infernus façon GTA Vice City garée devant la chapelle Sainte-Cécile
+    // (repère local de la chapelle -> monde, comme dans Chapel.js)
+    const ch = CONFIG.chapel, inf = CONFIG.infernus;
+    const iLz = ch.d / 2 + inf.frontOffset; // devant la façade (+z local)
+    const iPark = {
+      x: ch.x + inf.lateralOffset * Math.cos(ch.yaw) + iLz * Math.sin(ch.yaw),
+      z: ch.z - inf.lateralOffset * Math.sin(ch.yaw) + iLz * Math.cos(ch.yaw),
+      yaw: ch.yaw, // cap de la façade, vers le port
+    };
+    this.infernus = new Infernus(this.scene, this.ground, colliders, iPark);
 
     // 2 voitures en circulation sur les plus grosses routes de l'île
     this.traffic = pickTrafficRoads(CONFIG.traffic.count).map((r, i) =>
@@ -426,7 +437,7 @@ export class Game {
     // le bateau de contrebande de la mission 4 est une cible de tir (pas embarquable)
     // + les wagons du petit train (corps de collision propres, à PV)
     const m4boat = this.mission4 && this.mission4.boat ? [this.mission4.boat] : [];
-    return [this.car, this.heliVehicle, ...this.boats, ...this.traffic, ...m4boat,
+    return [this.car, this.infernus, this.heliVehicle, ...this.boats, ...this.traffic, ...m4boat,
       ...this.traffic.flatMap((t) => t.wagons || [])];
   }
 
@@ -609,6 +620,7 @@ export class Game {
     // Pickups, voiturette, bateaux et PNJ client remis en place
     this.pickups.reset();
     this.car.reset();
+    this.infernus.reset();
     this.heliVehicle.reset();
     for (const b of this.boats) b.reset();
     for (const tc of this.traffic) initVehicleHealth(tc); // PV des voitures de trafic remis à 15
@@ -1027,8 +1039,8 @@ export class Game {
 
 
       // Voiture conduite par le joueur (voiturette OU voiture de trafic piratée)
-      const drivenCar = this.vehicle && (this.vehicle === this.car || this.vehicle.isTrafficCar
-        || this.vehicle.type === 'train') ? this.vehicle : null; // le train se conduit comme une voiture
+      const drivenCar = this.vehicle && (this.vehicle === this.car || this.vehicle === this.infernus
+        || this.vehicle.isTrafficCar || this.vehicle.type === 'train') ? this.vehicle : null; // le train se conduit comme une voiture
       if (this.vehicle) {
         this.vehicle.update(delta, this.player.alive); // joueur KO = on ne conduit plus
         // Véhicule en feu (0 PV) avec le joueur à bord : il brûle

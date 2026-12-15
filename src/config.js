@@ -180,6 +180,20 @@ export const CONFIG = {
     burnDps: 3,              // dégâts/s pour un perso à bord d'un véhicule en feu (0 PV)
   },
 
+  // --- Infernus : supercar façon GTA Vice City, garée devant la chapelle ---
+  infernus: {
+    speedScale: 1.5,         // 1,5x plus rapide que la voiturette (vitesse max, accélération, marche arrière)
+    frontOffset: 7,          // distance devant la façade de la chapelle (m, le long de +z local)
+    lateralOffset: 0,        // décalage latéral par rapport à l'axe de la chapelle (m)
+    colors: {
+      body: 0xc22020,       // carrosserie rouge vif
+      glass: 0x2b3a4a,       // vitres sombres
+      dark: 0x1c1c22,        // aileron, prises d'air, lame avant
+      light: 0xfff8c0,       // phares escamotables
+      tail: 0xff2a2a,        // bande de feux arrière
+    },
+  },
+
   // --- Hélicoptère civil pilotable (posé en haut d'une colline) ---
   heli: {
     parkMinDistance: 300,  // posé sur la colline la plus haute entre 300 et 700 m du spawn

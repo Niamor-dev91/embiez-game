@@ -166,15 +166,16 @@ export class Car {
     }
 
     let steer = 0; // direction demandée (aussi utilisée pour le volant visuel)
+    const s = this.speedScale || 1; // Infernus : 1,5x plus rapide que la voiturette
     if (!this.broken && alive) { // joueur KO = plus de conduite possible
       // --- Accélération / frein ---
       let throttle = 0;
       if (Input.isDown('KeyW')) throttle += 1;
       if (Input.isDown('KeyS')) throttle -= 1;
-      if (throttle > 0) this.speed += v.acceleration * delta;
-      else if (throttle < 0) this.speed -= v.brake * delta;
+      if (throttle > 0) this.speed += v.acceleration * s * delta;
+      else if (throttle < 0) this.speed -= v.brake * s * delta;
       else this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), v.friction * delta);
-      this.speed = Math.max(-v.maxReverseSpeed, Math.min(v.maxSpeed, this.speed));
+      this.speed = Math.max(-v.maxReverseSpeed * s, Math.min(v.maxSpeed * s, this.speed));
 
       // --- Direction : on ne tourne que si la voiture roule ---
       // Stick manette : valeur analogique (courbe Input) + gain de sensibilité

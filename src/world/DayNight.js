@@ -120,6 +120,7 @@ export class DayNight {
     this.ambient.intensity = d.ambientNight + (d.ambientDay - d.ambientNight) * dayF;
     // Phares des voitures allumés la nuit + 1 fenêtre sur 5 allumée dans les bâtiments
     if (game.car.setHeadlights) game.car.setHeadlights(this.isNight);
+    if (game.infernus && game.infernus.setHeadlights) game.infernus.setHeadlights(this.isNight);
     for (const tc of game.traffic) if (tc.setHeadlights) tc.setHeadlights(this.isNight);
     if (game.heli.setSearchlight) game.heli.setSearchlight(this.isNight && game.heli.state === 'active');
     game.buildings.setWindowsLit(this.isNight);
