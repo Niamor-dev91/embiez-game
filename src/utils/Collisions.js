@@ -40,6 +40,39 @@ export function resolveCircleVsCircle(posA, radiusA, posB, radiusB) {
   return true;
 }
 
+// --- Forme de collision d'un véhicule -------------------------------------
+// Les bateaux ont une coque : boîte orientée (hullDims = {w, d}, avant = +z
+// local, même convention que resolveCollisions). Les autres véhicules restent
+// des cercles (radius).
+
+// Boîte orientée monde du véhicule, ou null si c'est un cercle
+export function vehicleObb(v) {
+  const h = v.hullDims;
+  if (!h) return null;
+  return { cx: v.pos.x, cz: v.pos.z, w: h.w, d: h.d, yaw: v.group ? v.group.rotation.y : 0 };
+}
+
+// Test PUR (sans mutation) : le cercle (px, pz, r) touche-t-il la boîte orientée ?
+export function circleHitsObb(px, pz, r, obb) {
+  const yaw = obb.yaw || 0;
+  const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+  const dx = px - obb.cx, dz = pz - obb.cz;
+  const lx = dx * cosY - dz * sinY;
+  const lz = dx * sinY + dz * cosY;
+  const qx = Math.max(-obb.w / 2, Math.min(obb.w / 2, lx)); // point le plus proche sur la boîte
+  const qz = Math.max(-obb.d / 2, Math.min(obb.d / 2, lz));
+  const ex = lx - qx, ez = lz - qz;
+  return ex * ex + ez * ez < r * r;
+}
+
+// Pousse le cercle `pos` hors du véhicule v : coque OBB pour les bateaux,
+// cercle englobant pour les autres. Renvoie true si collision.
+export function resolveCircleVsVehicle(pos, radius, v) {
+  const obb = vehicleObb(v);
+  if (obb) return resolveCollisions(pos, radius, [obb]);
+  return resolveCircleVsCircle(pos, radius, v.pos, v.radius || 2);
+}
+
 // Index spatial optionnel : attache à un tableau de colliders une fonction
 // queryNear(x, z, r) qui ne renvoie que les boîtes des cellules voisines.
 // resolveCollisions l'utilise automatiquement si elle est présente (sinon

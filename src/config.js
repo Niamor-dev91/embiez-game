@@ -243,7 +243,15 @@ export const CONFIG = {
     floatHeight: 0.35,       // hauteur de flottaison de base
     floatOffset: { voilier: 0, hans350: -0.05, moteur: -0.2, jetski: -0.55 }, // jetski et moteur s'enfoncent : la coque ne survole plus l'eau
     jetskiPitch: 0.09,      // cabrage max (rad) quand le jetski accélère
-    radius: { voilier: 4.2, hans350: 5.5, moteur: 3.2, jetski: 1.6 }, // rayons de collision (Hans 350 : 10,7 m)
+    radius: { voilier: 4.2, hans350: 5.5, moteur: 3.2, jetski: 1.6 }, // rayons de collision (cercle englobant : amarrage, sortie du véhicule)
+    // Coque OBB (m) : w = bau, d = longueur, avant = +z local — la collision
+    // "serre" la vraie coque au lieu du cercle englobant (qui flottait à ~4 m des flancs)
+    hull: {
+      voilier: { w: 2.4, d: 8.2 },
+      hans350: { w: 3.5, d: 10.6 },
+      moteur: { w: 2.1, d: 5.8 },
+      jetski: { w: 1.2, d: 3.4 },
+    },
     colors: {
       coque: 0xf5f2ea,       // coque du voilier (blanc cassé)
       pont: 0xb08a5e,        // pont en bois

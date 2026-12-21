@@ -172,6 +172,11 @@ export class Boat {
     return CONFIG.boat.radius[this.type];
   }
 
+  // Dimensions de la coque (boîte de collision orientée, avant = +z local)
+  get hullDims() {
+    return CONFIG.boat.hull[this.type];
+  }
+
   get interactDistance() {
     return CONFIG.boat.interactDistance[this.type];
   }

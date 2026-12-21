@@ -47,7 +47,7 @@ import { Helicopter, findHilltop } from './vehicles/Helicopter.js';
 import { DebugCamera } from './utils/DebugCamera.js';
 import { Input, pollGamepad } from './utils/Input.js';
 import { Fishing } from './utils/Fishing.js';
-import { resolveCircleVsCircle, attachSpatialIndex } from './utils/Collisions.js';
+import { resolveCircleVsCircle, resolveCircleVsVehicle, attachSpatialIndex } from './utils/Collisions.js';
 import { setJetskiPose } from './utils/Humanoid.js';
 
 import { addOutline } from './utils/Outline.js';
@@ -1064,13 +1064,12 @@ export class Game {
             CONFIG.npc.radius
           );
         }
-        // Le joueur ne traverse aucun véhicule
+        // Le joueur ne traverse aucun véhicule (coque OBB pour les bateaux)
         for (const v of this.vehicles) {
-          resolveCircleVsCircle(
+          resolveCircleVsVehicle(
             this.player.group.position,
             CONFIG.player.radius,
-            v.pos,
-            v.radius || CONFIG.vehicle.radius
+            v
           );
         }
       }

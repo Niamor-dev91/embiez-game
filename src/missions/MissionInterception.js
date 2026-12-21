@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { Boat } from '../vehicles/Boat.js';
 import { damageVehicle, updateVehicleFx } from '../vehicles/VehicleHealth.js';
-import { resolveCircleVsCircle } from '../utils/Collisions.js';
+import { vehiclesOverlap, separateVehicles } from '../vehicles/VehicleCollisions.js';
 import { addOutline } from '../utils/Outline.js';
 import { createHumanoid, setWalkAnimation, addGun } from '../utils/Humanoid.js';
 import { Input } from '../utils/Input.js';
@@ -196,20 +196,19 @@ export class MissionInterception {
   }
 
   // Éperonnage : le bateau piloté par le joueur frappe le contrebande. Les
-  // dégâts ne comptent que sur un VRAI impact (vitesse du chasseur > ramMinSpeed) :
+  // dégâts ne comptent que sur un VRAI impact (vitesse du chasseur > ramMinSpeed)
+  // et au contact de la coque (OBB), pas du cercle englobant :
   // rester collé à le gratter ne vide plus ses PV.
   ramCheck() {
     const g = this.game, b = this.boat, v = g.vehicle;
     if (!v || v === b || v.floatY === undefined) return; // il faut piloter un bateau
-    const vr = v.radius || 3;
-    if (Math.hypot(v.pos.x - b.pos.x, v.pos.z - b.pos.z) < vr + b.radius) {
+    if (vehiclesOverlap(v, b)) {
       if (b.hitCooldown <= 0 && v.hitCooldown <= 0 && Math.abs(v.speed) > this.cfg.ramMinSpeed) {
         damageVehicle(b, this.cfg.ramDamage, g); // éperon : -ramDamage PV au contrebande
         damageVehicle(v, 1, g);                  // le bateau du joueur encaisse aussi
         b.hitCooldown = v.hitCooldown = CONFIG.vehicle.collisionHitCooldown;
       }
-      resolveCircleVsCircle(v.pos, vr, b.pos, b.radius); // repousse les deux coques
-      resolveCircleVsCircle(b.pos, b.radius, v.pos, vr);
+      separateVehicles(v, b); // repousse les deux coques
     }
   }
 
